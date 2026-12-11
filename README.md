@@ -11,6 +11,32 @@
   Think Jellyfin, but for PDFs: your folders stay exactly as they are, and Lexicon builds a searchable library on top.
 </p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/categories-dark.png">
+    <img src="docs/screenshots/categories-light.png" alt="Lexicon's Categories view: shelves of PDFs grouped by topic" width="900">
+  </picture>
+</p>
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/folders-dark.png">
+        <img src="docs/screenshots/folders-light.png" alt="The Folders view, which mirrors the folders on disk">
+      </picture>
+      <br><sub>Folders: your PDFs exactly as you arranged them</sub>
+    </td>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/search-dark.png">
+        <img src="docs/screenshots/search-light.png" alt="Search results with highlighted excerpts">
+      </picture>
+      <br><sub>Search inside every page, scans included</sub>
+    </td>
+  </tr>
+</table>
+
 ## Quick start
 
 ```yaml
@@ -43,20 +69,43 @@ The image is built and published automatically by GitHub Actions for `amd64` and
 docker compose pull && docker compose up -d
 ```
 
-Your index lives in `/config`, so an update keeps it. Besides `latest`, there are tags for each release (`1.2.3`, `1.2`) and for each commit (`sha-<short hash>`) if you want to pin a version.
+Your index, settings and categories live in `/config`, so an update keeps them. Besides `latest`, there are tags for each release (`1.2.3`, `1.2`) and for each commit (`sha-<short hash>`) if you want to pin a version.
 
 ## What you get
 
 - **Your folders, as they are.** Subfolders become folders in the UI. Natural sorting puts "Chapter 2" before "Chapter 10".
 - **Search inside every PDF.** Results are a compact list of PDFs; press See on one to read a highlighted excerpt and jump to every page in that document that matches. Search also matches file names, ignores accents, and understands word endings (`noodle` finds `noodles`). Put words in "quotes" to match a phrase.
 - **OCR for scans.** Pages without a text layer are read with Tesseract. Each page is saved as it finishes, so you can search a 400-page scan before it's done.
+- **Two ways to browse, one switch.** Folders shows your PDFs as they are on disk. Categories groups them by topic, like shelves in a media app. The switch is at the top of the sidebar, and you pick which one opens first in Settings.
+- **Categories you define.** Make *Automotive*, *Appliances*, *Networking*, *Car Stereo*, *Home Theater*, whatever fits your collection. A PDF joins a category when its file or folder name contains the category's name or one of its keywords. Open any PDF and use its **Categories** button to add it to one by hand, or keep it out of one it matched by mistake. A PDF can be in several categories, and nothing is ever hidden: PDFs that match none appear under *Uncategorized*.
 - **Thumbnails, recently added, sort by name, date, size or page count.**
-- **Works on a phone.** The folder list becomes a drawer.
+- **Settings** (the cog at the bottom of the sidebar): default view, light, dark or system theme, whether search previews open by themselves, and the category editor.
+- **Works on a phone.** The sidebar becomes a drawer.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-dark.png">
+    <img src="docs/screenshots/phone-light.png" alt="Lexicon on a phone: categories, the drawer, and a search" width="760">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png">
+    <img src="docs/screenshots/settings-light.png" alt="The settings page with the category editor" width="760">
+  </picture>
+</p>
+
+### Categories in practice
+
+- **Start with the examples.** In an empty Categories view, press *Add example categories*, then edit the keywords to fit your own file names. Keywords are matched as whole words (`brake` finds `Brake Pads.pdf` and `Brakes`, but not `Brakeman`) and ignore capitals.
+- **Look inside the PDFs, if you want.** Each category has an *Also look inside the PDFs* option that matches keywords against the text of every page, scans included. It's handy when file names say little, but it can pull in extras: a common word like "contract" will match a lot. Take any stray PDF out by hand.
+- **Hand-picked choices stick.** They're remembered by file path, so they survive a rescan or a rebuilt index. Rename or move the file and Lexicon treats it as a new PDF.
 
 ## How it works
 
 - **Your PDFs are never modified.** The library is only read, so you can mount it with `:ro`. OCR text, the search index and thumbnails live in `/config`.
-- **`/config` is disposable.** Delete it and Lexicon rebuilds everything from your PDFs. Back it up if you'd rather not wait for OCR again.
+- **`/config` holds two kinds of data.** The search index, OCR text and thumbnails (`lexicon.db` and `thumbs/`) are disposable: delete them and Lexicon rebuilds everything from your PDFs. Your settings and categories are in `library.json`, which can't be rebuilt, so include `/config` in your backups. It's a small, plain JSON file.
 - **Scanning is a periodic check, not a file watcher,** so it works on NFS and SMB shares. Press **Rescan** in the sidebar to check immediately.
 - **Safe against a missing mount.** If the library folder is empty or unreadable on a scan, Lexicon keeps the existing index instead of wiping it.
 - Hidden files and folders (starting with `.`) and system folders like `@eaDir` and `#recycle` are skipped. Symlinked folders are not followed.
@@ -126,4 +175,4 @@ The API is documented at `/docs` while the app is running.
 
 ## Ideas for later
 
-Tags and collections, multiple libraries, per-user accounts, a bundled PDF reader with in-page highlights, OPDS, a REST token for scripts, and a file watcher for local disks.
+Putting categories in your own order, suggesting categories from what's inside a PDF, multiple libraries, per-user accounts, a bundled PDF reader with in-page highlights, OPDS, a REST token for scripts, and a file watcher for local disks.
