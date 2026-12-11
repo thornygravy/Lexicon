@@ -173,6 +173,12 @@ The API is documented at `/docs` while the app is running.
 - Search is word-based with English stemming. It won't find a word that OCR misread.
 - Encrypted PDFs are listed but can't be indexed.
 
+## License
+
+Lexicon is free software under the [GNU Affero General Public License v3.0](LICENSE). You can use, change and share it, and sell it too, as long as anyone you give it to, or anyone who uses your modified version over a network, can get the source under the same license. If you only run it for yourself, nothing changes for you.
+
+It builds on [PyMuPDF](https://pymupdf.readthedocs.io/), which is also AGPL-3.0, and uses [Tesseract](https://github.com/tesseract-ocr/tesseract) (Apache 2.0) for OCR.
+
 ## Ideas for later
 
 Putting categories in your own order, suggesting categories from what's inside a PDF, multiple libraries, per-user accounts, a bundled PDF reader with in-page highlights, OPDS, a REST token for scripts, and a file watcher for local disks.
