@@ -45,9 +45,31 @@
     if (!res.ok) {
       const err = new Error(`HTTP ${res.status}`);
       err.status = res.status;
+      try { const body = await res.json(); if (typeof body.detail === 'string') err.detail = body.detail; } catch { /* no readable body */ }
       throw err;
     }
     return res.json();
+  }
+
+  const send = (method, url, body) => api(url, {
+    method,
+    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+  let toastTimer = null;
+  function toast(text, { warn = false } = {}) {
+    const box = $('#toast');
+    box.textContent = text;
+    box.classList.toggle('is-warn', warn);
+    box.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => box.classList.remove('show'), warn ? 5000 : 1800);
+  }
+
+  function applyTheme(theme) {
+    if (theme === 'dark' || theme === 'light') document.documentElement.dataset.theme = theme;
+    else delete document.documentElement.dataset.theme; // follow the device
   }
 
   const ICONS = {
@@ -60,20 +82,26 @@
   // ---------------------------------------------------------------- state and routes
 
   const state = {
-    view: null,          // the folder or search currently on screen (documents open on top of it)
+    view: null,          // the page on screen (a document opens on top of it)
+    mode: 'folders',     // which list the sidebar shows: folders | categories
     renderedKey: null,
+    dirty: false,        // set when categories change, so the page underneath is rebuilt when it comes back into view
     token: 0,            // lets a slow response be dropped when the person has already moved on
     sort: store.get('lexicon.sort', 'name'),
     order: store.get('lexicon.order', 'asc'),
-    // Search results start collapsed. There's no switch for this in the UI yet; a future one only needs to set this key to 'yes'.
-    expandResults: store.get('lexicon.expandResults', 'no') === 'yes',
+    settings: { default_view: 'folders', expand_results: false }, // kept on the server; see loadSettings()
+    system: null,        // read-only facts about the install, shown under Settings > About
+    expandResults: false, // whether search results open their preview by themselves
     tree: null,
+    cats: null,
     expanded: new Set(),
     status: null,
     revision: null,
     lastFolder: '',
+    lastCategory: '',
     navCount: 0,
     viewerKey: null,
+    viewerDocId: null,
     pollTimer: null,
   };
 
@@ -86,7 +114,9 @@
   };
 
   const hashes = {
-    browse: (path = '') => (path ? `#/browse/${enc(path)}` : '#/'),
+    browse: (path = '') => (path ? `#/browse/${enc(path)}` : '#/browse'),
+    categories: (key = '') => (key ? `#/categories/${enc(key)}` : '#/categories'),
+    settings: () => '#/settings',
     search: (q, folder = '') => `#/search/${enc(q)}${folder ? `?in=${enc(folder)}` : ''}`,
     doc: (id, page = 1, q = '') => `#/doc/${id}/${page || 1}${q ? `?q=${enc(q)}` : ''}`,
   };
@@ -98,16 +128,41 @@
     const params = new URLSearchParams(query);
     if (seg[0] === 'search') return { name: 'search', q: seg[1] || '', folder: params.get('in') || '' };
     if (seg[0] === 'doc') return { name: 'doc', id: Number(seg[1]), page: Number(seg[2]) || 1, q: params.get('q') || '' };
-    return { name: 'browse', path: seg[0] === 'browse' ? seg[1] || '' : '' };
+    if (seg[0] === 'categories') return { name: 'categories', key: seg[1] || '' };
+    if (seg[0] === 'settings') return { name: 'settings' };
+    if (seg[0] === 'browse') return { name: 'browse', path: seg[1] || '' };
+    return { name: 'home' }; // a bare address opens whichever view the settings say to start in
   }
 
   const viewKey = (v) => JSON.stringify(v) + state.sort + state.order;
+  const rootView = () => (state.settings.default_view === 'categories' ? { name: 'categories', key: '' } : { name: 'browse', path: '' });
+
+  // Where "back to where I was" goes, for the page currently underneath a document or search.
+  function hashFor(view) {
+    if (view.name === 'categories') return hashes.categories(view.key);
+    if (view.name === 'settings') return hashes.settings();
+    if (view.name === 'search') return hashes.search(view.q, view.folder);
+    return hashes.browse(view.path);
+  }
+
+  // The last folder or category page, for when there's no page underneath to return to.
+  const homeHash = () => (state.mode === 'categories' ? hashes.categories(state.lastCategory) : hashes.browse(state.lastFolder));
+
+  function setMode(view) {
+    const mode = view.name === 'categories' ? 'categories' : view.name === 'browse' ? 'folders' : state.mode;
+    if (mode !== state.mode) { state.mode = mode; renderNav(); }
+  }
 
   async function route() {
-    const r = parseHash();
+    let r = parseHash();
+    if (r.name === 'home') {
+      history.replaceState(null, '', hashFor(rootView())); // replaceState doesn't fire hashchange, so no extra history entry
+      r = parseHash();
+    }
     if (r.name === 'doc') {
       if (!state.view) {
-        state.view = { name: 'browse', path: '' };
+        state.view = rootView();
+        setMode(state.view);
         await render(state.view);
       }
       openViewer(r);
@@ -118,8 +173,11 @@
     if (r.name === 'search') searchBox.value = r.q;
     else if (document.activeElement !== searchBox) searchBox.value = '';
     state.view = r;
-    if (state.renderedKey === viewKey(r)) { markTree(); return; } // came back from a document: keep scroll position
-    await render(r);
+    setMode(r);
+    const same = state.renderedKey === viewKey(r);
+    if (same && !state.dirty) { markNav(); return; } // came back from a document: keep scroll position
+    state.dirty = false;
+    await render(r, { keepScroll: same }); // categories changed behind the document: rebuild, but stay where you were
   }
 
   async function render(view, { keepScroll = false } = {}) {
@@ -128,23 +186,29 @@
     const scroll = main.scrollTop;
     let node;
     try {
-      node = view.name === 'search' ? await buildSearch(view) : await buildBrowse(view);
+      if (view.name === 'search') node = await buildSearch(view);
+      else if (view.name === 'categories') node = await buildCategories(view);
+      else if (view.name === 'settings') node = await buildSettings();
+      else node = await buildBrowse(view);
     } catch (err) {
-      node = errorView(err);
+      node = errorView(err, view);
     }
     if (token !== state.token) return;
     main.replaceChildren(node);
     main.scrollTop = keepScroll ? scroll : 0;
     state.renderedKey = viewKey(view);
-    markTree();
+    markNav();
   }
 
-  function errorView(err) {
+  function errorView(err, view = {}) {
     if (err.status === 404) {
+      const category = view.name === 'categories';
       return el('div', { class: 'empty' },
-        el('h1', null, 'That folder is gone'),
-        el('p', null, 'It may have been moved or deleted. Pick another folder from the list, or go back to the whole library.'),
-        el('a', { class: 'btn', href: '#/' }, 'Open the library'));
+        el('h1', null, category ? 'That category is gone' : 'That folder is gone'),
+        el('p', null, category
+          ? 'It may have been deleted. Pick another one from the list, or go back to all categories.'
+          : 'It may have been moved or deleted. Pick another folder from the list, or go back to the whole library.'),
+        el('a', { class: 'btn', href: category ? hashes.categories() : hashes.browse() }, category ? 'Open all categories' : 'Open the library'));
     }
     return el('div', { class: 'empty' },
       el('h1', null, 'Lexicon can’t reach the server'),
@@ -181,12 +245,33 @@
   }
 
   function breadcrumbs(crumbs) {
-    const nodes = [el('a', { href: '#/' }, 'Library')];
+    const nodes = [el('a', { href: hashes.browse() }, 'Library')];
     for (const crumb of crumbs) {
       nodes.push(el('span', { class: 'sep', 'aria-hidden': 'true' }, '/'));
       nodes.push(el('a', { href: hashes.browse(crumb.path) }, crumb.name));
     }
     return el('nav', { class: 'crumbs', 'aria-label': 'Breadcrumb' }, nodes);
+  }
+
+  function sortTools(count) {
+    const tools = el('div', { class: 'tools' });
+    if (count < 2) return tools;
+    const select = el('select', { class: 'select', 'aria-label': 'Sort by' },
+      [['name', 'Name'], ['added', 'Date added'], ['modified', 'Date modified'], ['size', 'Size'], ['pages', 'Pages']]
+        .map(([value, label]) => el('option', { value, selected: value === state.sort }, label)));
+    select.addEventListener('change', () => {
+      state.sort = select.value;
+      state.order = state.sort === 'name' ? 'asc' : 'desc'; // dates, sizes and page counts read best biggest or newest first
+      store.set('lexicon.sort', state.sort);
+      store.set('lexicon.order', state.order);
+      render(state.view);
+    });
+    const labels = ORDER_LABELS[state.sort];
+    const order = el('button', { class: 'btn', type: 'button', 'aria-label': `Order: ${state.order === 'asc' ? labels[0] : labels[1]}. Click to reverse.` },
+      state.order === 'asc' ? labels[0] : labels[1]);
+    order.addEventListener('click', () => { state.order = state.order === 'asc' ? 'desc' : 'asc'; store.set('lexicon.order', state.order); render(state.view); });
+    tools.append(select, order);
+    return tools;
   }
 
   async function buildBrowse({ path }) {
@@ -196,24 +281,7 @@
     const page = el('div', { class: 'page' });
 
     const title = atRoot ? 'Library' : data.breadcrumbs[data.breadcrumbs.length - 1].name;
-    const tools = el('div', { class: 'tools' });
-    if (data.documents.length > 1) {
-      const select = el('select', { class: 'select', 'aria-label': 'Sort by' },
-        [['name', 'Name'], ['added', 'Date added'], ['modified', 'Date modified'], ['size', 'Size'], ['pages', 'Pages']]
-          .map(([value, label]) => el('option', { value, selected: value === state.sort }, label)));
-      select.addEventListener('change', () => {
-        state.sort = select.value;
-        state.order = state.sort === 'name' ? 'asc' : 'desc'; // dates, sizes and page counts read best biggest or newest first
-        store.set('lexicon.sort', state.sort);
-        store.set('lexicon.order', state.order);
-        render(state.view);
-      });
-      const labels = ORDER_LABELS[state.sort];
-      const order = el('button', { class: 'btn', type: 'button', 'aria-label': `Order: ${state.order === 'asc' ? labels[0] : labels[1]}. Click to reverse.` },
-        state.order === 'asc' ? labels[0] : labels[1]);
-      order.addEventListener('click', () => { state.order = state.order === 'asc' ? 'desc' : 'asc'; store.set('lexicon.order', state.order); render(state.view); });
-      tools.append(select, order);
-    }
+    const tools = sortTools(data.documents.length);
 
     page.append(el('div', { class: 'head' },
       el('div', null,
@@ -258,11 +326,281 @@
       el('button', { class: 'btn', type: 'button', onclick: rescan }, 'Look for PDFs'));
   }
 
+  // ---------------------------------------------------------------- categories
+
+  function shelf(title, href, count, docs) {
+    return el('section', { class: 'shelf' },
+      el('div', { class: 'shelf-head' },
+        el('h2', null, href ? el('a', { href }, title) : title),
+        href ? el('a', { class: 'see-all', href }, `See all ${count.toLocaleString()}`) : null),
+      el('div', { class: 'shelf-row' }, docs.map(docCard))); // a row that scrolls sideways; "See all" opens the whole category
+  }
+
+  function addExamplesButton(label = 'Add example categories') {
+    const button = el('button', { class: 'btn', type: 'button' }, label);
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        await send('POST', '/api/categories/examples');
+        state.dirty = true;
+        await loadCats();
+        await render(state.view, { keepScroll: true });
+        toast('Added');
+      } catch {
+        button.disabled = false;
+        toast('Couldn’t add the examples.', { warn: true });
+      }
+    });
+    return button;
+  }
+
+  function emptyCategories() {
+    return el('div', { class: 'empty' },
+      el('h1', null, 'Sort your PDFs by topic'),
+      el('p', null, 'Make categories like Automotive, Appliances or Home Theater. Lexicon files each PDF under the ones its name matches, and you can add or remove any PDF by hand.'),
+      el('div', { class: 'actions' }, addExamplesButton(), el('a', { class: 'btn', href: hashes.settings() }, 'Make my own')));
+  }
+
+  async function buildCategories({ key }) {
+    state.lastCategory = key;
+    if (key) return buildCategoryPage(key);
+
+    const data = await api('/api/library?limit=10');
+    const page = el('div', { class: 'page' });
+    const made = data.categories.length;
+    page.append(el('div', { class: 'head' }, el('div', null,
+      el('h1', null, 'Categories'),
+      el('div', { class: 'sub' }, plural(data.total, 'PDF') + (made ? ` in ${plural(made, 'category', 'categories')}` : '')))));
+
+    if (data.total === 0) { page.append(emptyLibrary(true)); return page; }
+    if (!made) { page.append(emptyCategories()); return page; }
+
+    if (data.total >= 6) {
+      const recent = await api('/api/recent?limit=10');
+      if (recent.documents.length) page.append(shelf('Recently added', null, 0, recent.documents));
+    }
+    const filled = data.categories.filter((c) => c.count > 0);
+    filled.forEach((c) => page.append(shelf(c.name, hashes.categories(c.id), c.count, c.documents)));
+    if (data.uncategorized.count) page.append(shelf('Uncategorized', hashes.categories('uncategorized'), data.uncategorized.count, data.uncategorized.documents));
+    if (!filled.length) {
+      page.append(el('p', { class: 'sub' }, 'None of your categories match a PDF yet. Add keywords under Settings, or open a PDF and use its Categories button.'));
+    }
+    return page;
+  }
+
+  async function buildCategoryPage(key) {
+    const data = await api(`/api/library/${enc(key)}?sort=${state.sort}&order=${state.order}`);
+    const cat = data.category;
+    const real = key !== 'uncategorized';
+    const tools = sortTools(data.documents.length);
+    if (real) tools.append(el('a', { class: 'btn', href: hashes.settings() }, 'Edit categories'));
+
+    const page = el('div', { class: 'page' });
+    const words = real ? [cat.name, ...cat.keywords].join(', ') : '';
+    page.append(el('div', { class: 'head' },
+      el('div', null,
+        el('nav', { class: 'crumbs', 'aria-label': 'Breadcrumb' }, el('a', { href: hashes.categories() }, 'Categories')),
+        el('h1', null, cat.name),
+        el('div', { class: 'sub' }, plural(data.total, 'PDF')),
+        real ? el('div', { class: 'sub fine' }, `Matches: ${words}${cat.in_text ? ', also inside the PDFs' : ''}`) : null),
+      tools));
+
+    if (!data.documents.length) {
+      page.append(el('div', { class: 'empty' },
+        el('h1', null, real ? 'Nothing here yet' : 'Everything is sorted'),
+        el('p', null, real
+          ? 'No PDF has one of these words in its file or folder name. Add keywords under Settings, or open a PDF and use its Categories button.'
+          : 'Every PDF is in at least one category.'),
+        real ? el('a', { class: 'btn', href: hashes.settings() }, 'Edit categories') : null));
+      return page;
+    }
+    page.append(el('div', { class: 'grid' }, data.documents.map(docCard)));
+    return page;
+  }
+
+  // ---------------------------------------------------------------- settings
+
+  const panel = (title, ...children) => el('section', { class: 'panel' }, el('h2', null, title), ...children);
+  const row = (title, help, control) => el('div', { class: 'row' },
+    el('div', { class: 'row-text' }, el('div', { class: 'row-title' }, title), help ? el('div', { class: 'row-help' }, help) : null),
+    control);
+
+  function segmented(label, options, current, onPick) {
+    const group = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': label });
+    const buttons = options.map(([value, text]) => {
+      const button = el('button', { type: 'button', role: 'radio', 'aria-checked': String(value === current) }, text);
+      button.addEventListener('click', () => {
+        if (button.getAttribute('aria-checked') === 'true') return;
+        buttons.forEach((b) => b.setAttribute('aria-checked', 'false'));
+        button.setAttribute('aria-checked', 'true');
+        onPick(value);
+      });
+      return button;
+    });
+    group.append(...buttons);
+    return group;
+  }
+
+  async function saveSetting(patch) {
+    try {
+      const data = await send('PUT', '/api/settings', patch);
+      state.settings = data.settings;
+      state.expandResults = data.settings.expand_results;
+      toast('Saved');
+    } catch (err) {
+      toast(err.detail || 'Couldn’t save that. Check that Lexicon is still running.', { warn: true });
+      render(state.view); // put the controls back to what's really saved
+    }
+  }
+
+  function categoryRow(cat, changed) {
+    let current = cat;
+    let savedWords = cat.keywords.join(', ');
+    const count = el('a', { class: 'cat-count', href: hashes.categories(cat.id) }, plural(cat.count, 'PDF'));
+    const name = el('input', { class: 'field cat-name', value: cat.name, maxlength: '60', 'aria-label': 'Category name' });
+    const words = el('textarea', { class: 'field', rows: '2', placeholder: 'car, truck, vehicle', 'aria-label': `Keywords for ${cat.name}` }, savedWords);
+    const inside = el('input', { type: 'checkbox', checked: cat.in_text });
+    const remove = el('button', { class: 'btn btn-small', type: 'button' }, 'Delete');
+
+    async function save(patch) {
+      try {
+        current = await send('PATCH', `/api/categories/${cat.id}`, patch);
+        count.textContent = plural(current.count, 'PDF');
+        savedWords = current.keywords.join(', ');
+        state.dirty = true;
+        loadCats();
+        toast('Saved');
+      } catch (err) {
+        toast(err.detail || 'Couldn’t save that.', { warn: true });
+        name.value = current.name;
+        words.value = savedWords;
+        inside.checked = current.in_text;
+      }
+    }
+
+    name.addEventListener('change', () => { if (name.value.trim() !== current.name) save({ name: name.value }); });
+    let timer = null;
+    const saveWords = () => { clearTimeout(timer); if (words.value.trim() !== savedWords) save({ keywords: words.value }); };
+    words.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(saveWords, 900); });
+    words.addEventListener('change', saveWords);
+    inside.addEventListener('change', () => save({ in_text: inside.checked }));
+
+    let armed = null; // the first press only asks "Really delete?"; a second press within a few seconds does it
+    remove.addEventListener('click', async () => {
+      if (!armed) {
+        remove.textContent = 'Really delete?';
+        remove.classList.add('is-danger');
+        armed = setTimeout(() => { armed = null; remove.textContent = 'Delete'; remove.classList.remove('is-danger'); }, 3500);
+        return;
+      }
+      clearTimeout(armed);
+      try {
+        await send('DELETE', `/api/categories/${cat.id}`);
+        toast('Deleted');
+        changed();
+      } catch {
+        toast('Couldn’t delete that.', { warn: true });
+      }
+    });
+
+    return el('div', { class: 'cat', 'data-cat': cat.id },
+      el('div', { class: 'cat-top' }, name, count, remove),
+      el('label', { class: 'cat-field' },
+        el('span', { class: 'row-help' }, 'Also match these words (one per line, or separated by commas). The name counts too.'),
+        words),
+      el('label', { class: 'check' }, inside,
+        el('span', null, 'Also look inside the PDFs',
+          el('span', { class: 'row-help' }, 'Finds PDFs whose text mentions these words, scans included. Can pull in extras; take any out by hand.'))));
+  }
+
+  function categoryEditor() {
+    const box = el('div', { class: 'cat-editor' });
+    const reload = async () => { state.dirty = true; await loadCats(); draw(); };
+
+    function draw() {
+      const cats = state.cats ? state.cats.categories : [];
+      const input = el('input', { class: 'field', placeholder: 'New category, like Home Theater', maxlength: '60', 'aria-label': 'New category name' });
+      const form = el('form', { class: 'cat-add' }, input, el('button', { class: 'btn', type: 'submit' }, 'Add category'));
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (!text) return;
+        try {
+          const created = await send('POST', '/api/categories', { name: text });
+          await reload();
+          toast('Added');
+          const keywords = box.querySelector(`[data-cat="${created.id}"] textarea`);
+          if (keywords) keywords.focus();
+        } catch (err) {
+          toast(err.detail || 'Couldn’t add that.', { warn: true });
+        }
+      });
+
+      const children = [el('p', { class: 'row-help intro' }, 'Categories group PDFs by topic, whatever folder they’re in. A PDF joins a category when its file or folder name contains the category’s name or one of its keywords. Open any PDF and use its Categories button to add or remove it by hand.')];
+      if (!cats.length) {
+        children.push(el('div', { class: 'cat-empty' },
+          el('p', null, 'No categories yet. The examples are Automotive, Appliances, Networking, Car Stereo and Home Theater; rename or delete them any time. Or start your own below.'),
+          addExamplesButton('Add the examples')));
+      }
+      children.push(...cats.map((c) => categoryRow(c, reload)), form);
+      box.replaceChildren(...children);
+    }
+    draw();
+    return box;
+  }
+
+  function aboutList() {
+    const sys = state.system || {};
+    const st = state.status;
+    const every = sys.scan_interval
+      ? `Every ${sys.scan_interval >= 120 ? `${Math.round(sys.scan_interval / 60)} minutes` : `${sys.scan_interval} seconds`}`
+      : 'Only at startup, and when you press Rescan';
+    const facts = [
+      ['Version', sys.version],
+      ['PDFs', st ? `${plural(st.documents, 'PDF')}, ${plural(st.pages, 'page')}` : null],
+      ['Library folder', sys.library ? el('code', null, sys.library) : null],
+      ['Config folder', sys.config ? el('code', null, sys.config) : null],
+      ['Reading scanned pages', sys.ocr_enabled ? `On (${(sys.ocr_langs || []).join(', ')})` : 'Off'],
+      ['Looks for new PDFs', every],
+      ['Login', sys.login ? 'Required' : 'Not required'],
+    ].filter(([, value]) => value);
+    return el('div', null,
+      el('dl', { class: 'about' }, facts.flatMap(([k, v]) => [el('dt', null, k), el('dd', null, v)])),
+      el('p', { class: 'row-help' }, 'These come from your container’s settings. To change one, edit your compose file and restart. ',
+        el('a', { href: 'https://github.com/thornygravy/lexicon', target: '_blank', rel: 'noopener' }, 'Lexicon on GitHub')));
+  }
+
+  async function buildSettings() {
+    const [info, cats] = await Promise.all([api('/api/settings'), api('/api/categories')]);
+    state.settings = info.settings;
+    state.system = info.system;
+    state.expandResults = info.settings.expand_results;
+    state.cats = cats;
+
+    const expand = el('input', { type: 'checkbox', role: 'switch', checked: info.settings.expand_results, 'aria-label': 'Open search previews automatically' });
+    expand.addEventListener('change', () => saveSetting({ expand_results: expand.checked }));
+
+    return el('div', { class: 'page settings' },
+      el('div', { class: 'head' }, el('div', null, el('h1', null, 'Settings'), el('div', { class: 'sub' }, 'Changes save as you make them.'))),
+      panel('Appearance',
+        row('Theme', 'Applies to this device only.',
+          segmented('Theme', [['system', 'System'], ['dark', 'Dark'], ['light', 'Light']], store.get('lexicon.theme', 'system'),
+            (value) => { store.set('lexicon.theme', value); applyTheme(value); toast('Saved'); }))),
+      panel('Browsing',
+        row('Default view', 'Folders shows your PDFs exactly as they’re arranged on disk. Categories groups them by topic, using the categories below. Either way, you can switch from the top of the sidebar.',
+          segmented('Default view', [['folders', 'Folders'], ['categories', 'Categories']], info.settings.default_view,
+            (value) => saveSetting({ default_view: value }))),
+        row('Search previews', 'Show the matching text in search results without pressing See.',
+          el('label', { class: 'switch' }, expand, el('span', { class: 'track', 'aria-hidden': 'true' })))),
+      panel('Categories', categoryEditor()),
+      panel('About', aboutList()));
+  }
+
   // ---------------------------------------------------------------- search
 
   async function buildSearch({ q, folder }) {
     const page = el('div', { class: 'page' });
-    const scopeFolder = folder || state.lastFolder;
+    const scopeFolder = folder || (state.mode === 'folders' ? state.lastFolder : '');
     const first = await api(`/api/search?q=${enc(q)}&folder=${enc(folder)}&limit=30&offset=0`);
 
     const head = el('div', null,
@@ -368,7 +706,7 @@
     const text = value.trim();
     const current = parseHash();
     if (!text) {
-      if (current.name === 'search') location.hash = hashes.browse(state.lastFolder);
+      if (current.name === 'search') location.hash = homeHash();
       return;
     }
     const target = hashes.search(text, current.name === 'search' ? current.folder : '');
@@ -420,15 +758,65 @@
     return li;
   }
 
+  async function loadCats() {
+    try { state.cats = await api('/api/categories'); } catch { /* keep what we had */ }
+    if (state.mode === 'categories') renderNav();
+  }
+
+  function catRow(key, name, count, { dim = false } = {}) {
+    const link = el('a', { class: 'tree-link', href: hashes.categories(key), onclick: () => document.body.classList.remove('nav-open') },
+      el('span', { class: 'tree-name' }, name),
+      el('span', { class: 'count' }, count));
+    return el('li', null, el('div', { class: `tree-row${dim ? ' is-dim' : ''}`, 'data-key': key }, el('span', { class: 'chev-gap' }), link));
+  }
+
+  function renderCatList() {
+    const box = $('#tree');
+    if (!state.cats) { box.replaceChildren(); return; }
+    const { categories, total, uncategorized } = state.cats;
+    const list = el('ul', null, catRow('', 'All categories', total));
+    categories.forEach((c) => list.append(catRow(String(c.id), c.name, c.count, { dim: c.count === 0 })));
+    if (categories.length && uncategorized) list.append(catRow('uncategorized', 'Uncategorized', uncategorized));
+    box.replaceChildren(list);
+    if (!categories.length) {
+      box.append(el('p', { class: 'nav-note' }, 'No categories yet. ', el('a', { href: hashes.settings(), onclick: () => document.body.classList.remove('nav-open') }, 'Make some in Settings')));
+    }
+    markNav();
+  }
+
+  function renderNav() {
+    const cats = state.mode === 'categories';
+    [['#modeFolders', !cats], ['#modeCategories', cats]].forEach(([id, on]) => {
+      const link = $(id);
+      link.classList.toggle('is-on', on);
+      if (on) link.setAttribute('aria-current', 'true'); else link.removeAttribute('aria-current');
+    });
+    $('#sidebar').setAttribute('aria-label', cats ? 'Categories' : 'Folders');
+    if (cats) renderCatList(); else renderTree();
+  }
+
+  function markNav() {
+    const v = state.view;
+    if (state.mode === 'folders') { markTree(); return; }
+    const key = v && v.name === 'categories' ? v.key : null;
+    $$('.tree-row[data-key]').forEach((row) => {
+      const here = key !== null && row.dataset.key === key;
+      row.classList.toggle('is-current', here);
+      if (here) row.querySelector('.tree-link').setAttribute('aria-current', 'page');
+      else row.querySelector('.tree-link').removeAttribute('aria-current');
+    });
+  }
+
   function renderTree() {
     if (!state.tree) return;
     const root = { name: 'Library', path: '', count: state.tree.total, children: state.tree.folders };
+    if (state.mode !== 'folders') return; // the tree is rebuilt when the sidebar switches back
     $('#tree').replaceChildren(el('ul', null, treeItem(root, true)));
     markTree();
   }
 
   function markTree() {
-    if (!state.tree) return;
+    if (!state.tree || state.mode !== 'folders') return;
     const current = state.view && state.view.name === 'browse' ? state.view.path : null;
     if (current) {
       const parts = current.split('/');
@@ -472,9 +860,9 @@
       renderStatus(s);
       busy = !!(s.scanning || s.queued || s.ocr_pages_left);
       if (state.revision !== null && s.revision !== state.revision) {
-        await loadTree();
+        await Promise.all([loadTree(), loadCats()]);
         const v = state.view;
-        if (v && v.name === 'browse' && $('#viewer').hidden) await render(v, { keepScroll: true });
+        if (v && (v.name === 'browse' || v.name === 'categories') && $('#viewer').hidden) await render(v, { keepScroll: true });
       }
       state.revision = s.revision;
     } catch {
@@ -505,6 +893,9 @@
     if (state.viewerKey !== key) return;
 
     const body = $('#viewerBody');
+    state.viewerDocId = doc ? doc.id : null;
+    catButton.hidden = !doc;
+    closeCatMenu();
     if (!doc) {
       $('#viewerName').textContent = 'Document not found';
       $('#viewerPath').textContent = '';
@@ -525,9 +916,77 @@
     $('#viewerClose').focus({ preventScroll: true });
   }
 
+  // One checkbox per category. Ticking puts the PDF in by hand; unticking keeps it out, even if its name matches.
+  const catMenu = $('#catMenu');
+  const catButton = $('#viewerCats');
+
+  function closeCatMenu({ focus = false } = {}) {
+    if (catMenu.hidden) return;
+    catMenu.hidden = true;
+    catButton.setAttribute('aria-expanded', 'false');
+    if (focus) catButton.focus();
+  }
+
+  function drawCatMenu(list, docId) {
+    if (!list.length) {
+      catMenu.replaceChildren(el('p', { class: 'menu-note' }, 'No categories yet. ',
+        el('a', { href: hashes.settings(), onclick: () => closeCatMenu() }, 'Make some in Settings')));
+      return;
+    }
+    const items = list.map((c) => {
+      const box = el('input', { type: 'checkbox', checked: c.member });
+      const why = c.member ? (c.how === 'manual' ? 'Added by you' : 'Matches the name') : (c.kept_out ? 'Kept out by you' : '');
+      const label = el('label', { class: 'menu-item' }, box,
+        el('span', null, c.name, why ? el('span', { class: 'row-help' }, why) : null));
+      box.addEventListener('change', async () => {
+        box.disabled = true;
+        try {
+          const data = await send('PUT', `/api/documents/${docId}/categories/${c.id}`, { member: box.checked });
+          if (state.viewerDocId !== docId) return;
+          drawCatMenu(data.categories, docId);
+          state.dirty = true;
+          loadCats();
+          const next = catMenu.querySelector(`input[data-id="${c.id}"]`);
+          if (next) next.focus();
+        } catch {
+          box.checked = !box.checked;
+          box.disabled = false;
+          toast('Couldn’t change that.', { warn: true });
+        }
+      });
+      box.dataset.id = c.id;
+      return label;
+    });
+    catMenu.replaceChildren(el('div', { class: 'menu-title' }, 'Categories for this PDF'), ...items);
+  }
+
+  catButton.addEventListener('click', async () => {
+    if (!catMenu.hidden) { closeCatMenu(); return; }
+    const docId = state.viewerDocId;
+    if (!docId) return;
+    catMenu.hidden = false;
+    catButton.setAttribute('aria-expanded', 'true');
+    catMenu.replaceChildren(el('p', { class: 'menu-note' }, 'Loading'));
+    try {
+      const data = await api(`/api/documents/${docId}/categories`);
+      if (state.viewerDocId === docId) {
+        drawCatMenu(data.categories, docId);
+        const first = catMenu.querySelector('input');
+        if (first) first.focus({ preventScroll: true });
+      }
+    } catch {
+      catMenu.replaceChildren(el('p', { class: 'menu-note' }, 'Couldn’t load the categories.'));
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (!catMenu.hidden && !catMenu.contains(e.target) && !catButton.contains(e.target)) closeCatMenu();
+  });
+
   function closeViewerUI() {
     const viewer = $('#viewer');
     if (viewer.hidden) return;
+    closeCatMenu();
+    state.viewerDocId = null;
     viewer.hidden = true;
     state.viewerKey = null;
     $('#viewerBody').replaceChildren();
@@ -536,7 +995,7 @@
 
   function closeViewer() {
     if (state.navCount > 0) history.back();
-    else location.hash = state.view && state.view.name === 'search' ? hashes.search(state.view.q, state.view.folder) : hashes.browse(state.lastFolder);
+    else location.hash = state.view ? hashFor(state.view) : homeHash();
   }
   $('#viewerClose').addEventListener('click', closeViewer);
 
@@ -548,7 +1007,8 @@
   document.addEventListener('keydown', (e) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
     if (e.key === 'Escape') {
-      if (!$('#viewer').hidden) closeViewer();
+      if (!catMenu.hidden) closeCatMenu({ focus: true });
+      else if (!$('#viewer').hidden) closeViewer();
       else if (document.activeElement === searchBox) searchBox.blur();
       else document.body.classList.remove('nav-open');
     } else if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && $('#viewer').hidden) {
@@ -560,7 +1020,22 @@
 
   window.addEventListener('hashchange', () => { state.navCount++; route(); });
 
-  loadTree().catch(() => {});
-  pollStatus();
-  route();
+  async function loadSettings() {
+    try {
+      const info = await api('/api/settings');
+      state.settings = info.settings;
+      state.system = info.system;
+      state.expandResults = info.settings.expand_results;
+    } catch { /* the defaults are fine; the first real request will show the error */ }
+  }
+
+  (async () => {
+    applyTheme(store.get('lexicon.theme', 'system'));
+    renderNav();
+    await loadSettings(); // the first page depends on the default view
+    loadTree().catch(() => {});
+    loadCats();
+    pollStatus();
+    route();
+  })();
 })();
