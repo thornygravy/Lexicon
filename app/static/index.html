@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <title>Lexicon</title>
+  <script>
+    try {
+      var d = document.documentElement, g = function (k) { return localStorage.getItem('lexicon.' + k); };
+      if (g('theme') === 'dark' || g('theme') === 'light') d.dataset.theme = g('theme');
+      if (g('density') === 'compact') d.dataset.density = 'compact';
+      if (g('details') === 'no') d.dataset.details = 'off';
+    } catch (e) {}
+  </script>
   <!-- Transparent tab icon: white mark for dark tabs, navy mark for light tabs -->
   <link rel="icon" type="image/png" href="/static/favicon-light.png" media="(prefers-color-scheme: light)">
   <link rel="icon" type="image/png" href="/static/favicon-dark.png" media="(prefers-color-scheme: dark)">
@@ -33,6 +41,9 @@
       <div class="side-foot">
         <div class="status" id="status" role="status" aria-live="polite"></div>
         <button class="btn btn-small" id="rescan" type="button">Rescan</button>
+        <a class="icon-btn" id="settingsLink" href="#/settings" aria-label="Settings" title="Settings">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        </a>
       </div>
     </nav>
 
@@ -62,6 +73,8 @@
     </div>
     <div class="viewer-body" id="viewerBody"></div>
   </section>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <noscript><p style="padding:2rem">Lexicon needs JavaScript to browse your library.</p></noscript>
   <script src="/static/app.js" defer></script>

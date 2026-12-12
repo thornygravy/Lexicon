@@ -77,13 +77,13 @@ Your index lives in `/config`, so an update keeps it. Besides `latest`, there ar
 - **Search inside every PDF.** Results are a compact list of PDFs; press See on one to read a highlighted excerpt and jump to every page in that document that matches. Search also matches file names, ignores accents, and understands word endings (`noodle` finds `noodles`). Put words in "quotes" to match a phrase.
 - **OCR for scans.** Pages without a text layer are read with Tesseract. Each page is saved as it finishes, so you can search a 400-page scan before it's done.
 - **Thumbnails, recently added, sort by name, date, size or page count.**
-- **Settings** (the cog at the bottom of the sidebar): light, dark or system theme, card size, and whether search previews open by themselves. They're saved in your browser, so each device keeps its own.
+- **Settings** (the cog at the bottom of the sidebar): light, dark or system theme, card size, whether PDFs show their page count and size, and whether search previews open by themselves. They're saved in your browser, so each device keeps its own and Lexicon stores nothing extra.
 - **Works on a phone.** The sidebar becomes a drawer.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-dark.png">
-    <img src="docs/screenshots/phone-light.png" alt="Lexicon on a phone: the library, the folder drawer, and a search" width="760">
+    <img src="docs/screenshots/phone-light.png" alt="Lexicon on a phone: the library, a search with a preview open, and settings" width="760">
   </picture>
 </p>
 

@@ -38,7 +38,17 @@
   const store = {
     get(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } },
     set(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode */ }},
+    remove(key) { try { localStorage.removeItem(key); } catch { /* private mode */ }},
   };
+
+  let toastTimer = null;
+  function toast(text) {
+    const box = $('#toast');
+    box.textContent = text;
+    box.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => box.classList.remove('show'), 1800);
+  }
 
   async function api(url, options) {
     const res = await fetch(url, options);
@@ -65,8 +75,7 @@
     token: 0,            // lets a slow response be dropped when the person has already moved on
     sort: store.get('lexicon.sort', 'name'),
     order: store.get('lexicon.order', 'asc'),
-    // Search results start collapsed. There's no switch for this in the UI yet; a future one only needs to set this key to 'yes'.
-    expandResults: store.get('lexicon.expandResults', 'no') === 'yes',
+    expandResults: false, // search results open their preview by themselves; set from Settings by applyPrefs()
     tree: null,
     expanded: new Set(),
     status: null,
@@ -76,6 +85,18 @@
     viewerKey: null,
     pollTimer: null,
   };
+
+  // What Settings changes. Everything lives in this browser (localStorage), so each device keeps its own,
+  // and the server stays stateless. index.html applies the same choices before first paint.
+  function applyPrefs() {
+    const root = document.documentElement;
+    const theme = store.get('lexicon.theme', 'system');
+    if (theme === 'dark' || theme === 'light') root.dataset.theme = theme; else delete root.dataset.theme;
+    if (store.get('lexicon.density', 'comfortable') === 'compact') root.dataset.density = 'compact'; else delete root.dataset.density;
+    if (store.get('lexicon.details', 'yes') === 'no') root.dataset.details = 'off'; else delete root.dataset.details;
+    state.expandResults = store.get('lexicon.expandResults', 'no') === 'yes';
+  }
+  applyPrefs();
 
   const ORDER_LABELS = {
     name: ['A to Z', 'Z to A'],
@@ -87,6 +108,7 @@
 
   const hashes = {
     browse: (path = '') => (path ? `#/browse/${enc(path)}` : '#/'),
+    settings: () => '#/settings',
     search: (q, folder = '') => `#/search/${enc(q)}${folder ? `?in=${enc(folder)}` : ''}`,
     doc: (id, page = 1, q = '') => `#/doc/${id}/${page || 1}${q ? `?q=${enc(q)}` : ''}`,
   };
@@ -98,6 +120,7 @@
     const params = new URLSearchParams(query);
     if (seg[0] === 'search') return { name: 'search', q: seg[1] || '', folder: params.get('in') || '' };
     if (seg[0] === 'doc') return { name: 'doc', id: Number(seg[1]), page: Number(seg[2]) || 1, q: params.get('q') || '' };
+    if (seg[0] === 'settings') return { name: 'settings' };
     return { name: 'browse', path: seg[0] === 'browse' ? seg[1] || '' : '' };
   }
 
@@ -128,7 +151,9 @@
     const scroll = main.scrollTop;
     let node;
     try {
-      node = view.name === 'search' ? await buildSearch(view) : await buildBrowse(view);
+      if (view.name === 'search') node = await buildSearch(view);
+      else if (view.name === 'settings') node = await buildSettings();
+      else node = await buildBrowse(view);
     } catch (err) {
       node = errorView(err);
     }
@@ -256,6 +281,98 @@
       el('p', null, 'Put PDFs in the folder you mounted at ', el('code', null, '/pdfs'), '. Subfolders become folders here.'),
       el('p', null, `${every} look for them now.`),
       el('button', { class: 'btn', type: 'button', onclick: rescan }, 'Look for PDFs'));
+  }
+
+  // ---------------------------------------------------------------- settings
+
+  const panel = (title, ...children) => el('section', { class: 'panel' }, el('h2', null, title), ...children);
+  const row = (title, help, control) => el('div', { class: 'row' },
+    el('div', { class: 'row-text' }, el('div', { class: 'row-title' }, title), help ? el('div', { class: 'row-help' }, help) : null),
+    control);
+
+  function segmented(label, options, current, onPick) {
+    const group = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': label });
+    const buttons = options.map(([value, text]) => {
+      const button = el('button', { type: 'button', role: 'radio', 'aria-checked': String(value === current) }, text);
+      button.addEventListener('click', () => {
+        if (button.getAttribute('aria-checked') === 'true') return;
+        buttons.forEach((b) => b.setAttribute('aria-checked', 'false'));
+        button.setAttribute('aria-checked', 'true');
+        onPick(value);
+      });
+      return button;
+    });
+    group.append(...buttons);
+    return group;
+  }
+
+  function toggle(label, checked, onChange) {
+    const input = el('input', { type: 'checkbox', role: 'switch', checked, 'aria-label': label });
+    input.addEventListener('change', () => onChange(input.checked));
+    return el('label', { class: 'switch' }, input, el('span', { class: 'track', 'aria-hidden': 'true' }));
+  }
+
+  const remember = (key, value) => { store.set(`lexicon.${key}`, value); applyPrefs(); toast('Saved'); };
+
+  function libraryFacts(st) {
+    const every = st.scan_interval
+      ? `Every ${st.scan_interval >= 120 ? plural(Math.round(st.scan_interval / 60), 'minute') : plural(st.scan_interval, 'second')}`
+      : 'Only at startup, and when you press Rescan';
+    const facts = [
+      ['PDFs', `${plural(st.documents, 'PDF')}, ${plural(st.pages, 'page')}`],
+      ['Reading scanned pages', st.ocr_enabled ? `On (${(st.ocr_langs || 'eng').split('+').join(', ')})` : 'Off'],
+      ['Looks for new PDFs', every],
+      ['Version', st.version],
+    ];
+    return el('dl', { class: 'about' }, facts.flatMap(([k, v]) => [el('dt', null, k), el('dd', null, v)]));
+  }
+
+  async function buildSettings() {
+    const st = await api('/api/status');
+    state.status = st;
+
+    return el('div', { class: 'page settings' },
+      el('div', { class: 'head' }, el('div', null,
+        el('h1', null, 'Settings'),
+        el('div', { class: 'sub' }, 'Saved in this browser, so each device keeps its own.'))),
+
+      panel('Appearance',
+        row('Theme', 'System follows your device’s light or dark setting.',
+          segmented('Theme', [['system', 'System'], ['dark', 'Dark'], ['light', 'Light']], store.get('lexicon.theme', 'system'),
+            (value) => remember('theme', value))),
+        row('Card size', 'Compact fits more PDFs on the screen.',
+          segmented('Card size', [['comfortable', 'Comfortable'], ['compact', 'Compact']], store.get('lexicon.density', 'comfortable'),
+            (value) => remember('density', value))),
+        row('Details under each PDF', 'Show the page count and file size.',
+          toggle('Show details under each PDF', store.get('lexicon.details', 'yes') !== 'no',
+            (on) => remember('details', on ? 'yes' : 'no')))),
+
+      panel('Search',
+        row('Open previews automatically', 'Show the matching text in every search result, without pressing See.',
+          toggle('Open previews automatically', state.expandResults,
+            (on) => remember('expandResults', on ? 'yes' : 'no')))),
+
+      panel('Library',
+        libraryFacts(st),
+        row('Rescan now', 'Look for new, changed and removed PDFs. Lexicon also checks on its own.',
+          el('button', { class: 'btn', type: 'button', onclick: () => { rescan(); toast('Looking for changes'); } }, 'Rescan')),
+        el('p', { class: 'row-help foot' }, 'To change how Lexicon scans or reads scans, edit your compose file and restart. ',
+          el('a', { href: 'https://github.com/thornygravy/lexicon#configuration', target: '_blank', rel: 'noopener' }, 'What each option does'))),
+
+      panel('This device',
+        row('Reset settings', 'Go back to the defaults on this device. Your PDFs and index aren’t touched.',
+          el('button', {
+            class: 'btn',
+            type: 'button',
+            onclick: () => {
+              ['theme', 'density', 'details', 'expandResults', 'sort', 'order'].forEach((k) => store.remove(`lexicon.${k}`));
+              state.sort = 'name';
+              state.order = 'asc';
+              applyPrefs();
+              render(state.view);
+              toast('Settings reset');
+            },
+          }, 'Reset'))));
   }
 
   // ---------------------------------------------------------------- search
@@ -428,6 +545,10 @@
   }
 
   function markTree() {
+    const onSettings = state.view && state.view.name === 'settings';
+    const cog = $('#settingsLink');
+    cog.classList.toggle('is-current', !!onSettings);
+    if (onSettings) cog.setAttribute('aria-current', 'page'); else cog.removeAttribute('aria-current');
     if (!state.tree) return;
     const current = state.view && state.view.name === 'browse' ? state.view.path : null;
     if (current) {
@@ -543,6 +664,7 @@
   // ---------------------------------------------------------------- wiring
 
   $('#menuBtn').addEventListener('click', () => document.body.classList.toggle('nav-open'));
+  $('#settingsLink').addEventListener('click', () => document.body.classList.remove('nav-open'));
   $('#scrim').addEventListener('click', () => document.body.classList.remove('nav-open'));
 
   document.addEventListener('keydown', (e) => {
