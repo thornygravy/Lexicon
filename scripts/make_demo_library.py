@@ -3,8 +3,8 @@
 Usage:  python scripts/make_demo_library.py /tmp/demo/pdfs
 Then:   LEXICON_LIBRARY=/tmp/demo/pdfs LEXICON_CONFIG=/tmp/demo/config PORT=8484 python -m app
 
-The names are chosen so that the example categories (Settings > Categories > "Add the examples") have something
-to sort: Automotive, Appliances, Networking, Car Stereo and Home Theater, plus a few files that fit none of them.
+It looks like a real home folder: a garage, the house, a network closet, a car audio project, a home theater, plus
+recipes, taxes and a scanned page that needs OCR to be searchable.
 """
 import pathlib
 import random
