@@ -4,8 +4,8 @@
     pip install pillow
     python scripts/make_brand_assets.py
 
-Originals (white artwork on a transparent background):
-    docs/brand/lexicon-logo.png   the mark on its own
+Originals (light artwork on a transparent background; they are recoloured below):
+    docs/brand/lexicon-logo.png   the mark on its own (the book with the cog)
     docs/brand/logo-title.png     the mark with the LEXICON wordmark under it
 
 Writes:
@@ -14,17 +14,41 @@ Writes:
     docs/icon-512.png             app icon for dashboards and container templates
     docs/social-preview.png       1280x640 card; upload it in the repo's Settings > Social preview
     app/static/logo-mark.png      the mark, used as a CSS mask so it follows the page's text color
+    app/static/logo-word.png      the LEXICON wordmark cut out of the lockup, used the same way in the page header
     app/static/favicon-dark.png   browser tab icon for dark tabs (white mark, transparent background)
     app/static/favicon-light.png  browser tab icon for light tabs (navy mark, transparent background)
     app/static/apple-touch-icon.png   home screen icon on iPhone and iPad
 """
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
-MARK = Image.open(ROOT / "docs/brand/lexicon-logo.png").convert("RGBA")
-TITLE = Image.open(ROOT / "docs/brand/logo-title.png").convert("RGBA")
+
+
+def trim(im: Image.Image) -> Image.Image:
+    """Crop away empty margins, so every size is worked out from the artwork itself."""
+    box = im.getchannel("A").point(lambda a: 255 if a > 8 else 0).getbbox()
+    return im.crop(box) if box else im
+
+
+def wordmark_of(lockup: Image.Image) -> Image.Image:
+    """The lettering under the mark: everything below the widest empty band of rows in the lockup."""
+    inked = (np.array(lockup.getchannel("A")) > 20).any(axis=1)
+    best, start = (0, 0), None
+    for y, row in enumerate(inked):
+        if not row and start is None:
+            start = y
+        elif row and start is not None:
+            best = max(best, (y - start, y), key=lambda b: b[0])
+            start = None
+    return trim(lockup.crop((0, best[1], lockup.width, lockup.height)))
+
+
+MARK = trim(Image.open(ROOT / "docs/brand/lexicon-logo.png").convert("RGBA"))
+TITLE = trim(Image.open(ROOT / "docs/brand/logo-title.png").convert("RGBA"))
+WORD = wordmark_of(TITLE)
 
 TILE_BG = (14, 19, 32)      # --bg in app/static/style.css (#0e1320)
 INK_LIGHT = (21, 27, 46)    # --text in the light theme (#151b2e)
@@ -85,11 +109,12 @@ save(bare_icon(64, WHITE), "app/static/favicon-dark.png")
 save(bare_icon(64, INK_LIGHT), "app/static/favicon-light.png")
 save(tile(180, 0.60, rounded=False).convert("RGB"), "app/static/apple-touch-icon.png")  # iOS rounds the corners itself
 
-# The mark alone, for the web UI
+# The mark and the wordmark, for the web UI's header
 save(fit(tint(MARK, WHITE), height=256), "app/static/logo-mark.png")
+save(fit(tint(WORD, WHITE), height=72), "app/static/logo-word.png")
 
 # Social preview: 1280x640 is what GitHub recommends
 card = Image.new("RGBA", (1280, 640), TILE_BG + (255,))
-title = fit(tint(TITLE, WHITE), height=380)
+title = fit(tint(TITLE, WHITE), height=400)
 card.alpha_composite(title, ((card.width - title.width) // 2, (card.height - title.height) // 2))
 save(card.convert("RGB"), "docs/social-preview.png")

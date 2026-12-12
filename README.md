@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.png">
-    <img src="docs/logo-light.png" alt="Lexicon" height="180">
+    <img src="docs/logo-light.png" alt="Lexicon" height="200">
   </picture>
 </p>
 <br>

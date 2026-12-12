@@ -109,23 +109,35 @@ mark {
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-family: var(--serif);
-  font-size: 23px;
-  font-weight: 600;
-  letter-spacing: .01em;
+  gap: 11px;
   width: 220px;
   flex: none;
 }
 
-/* The logo is one flat white shape, so it's drawn as a mask: it takes the text color in both themes. */
-.brand-mark {
+/* The logo is flat white artwork, so it's drawn as a mask: it takes the text color in both themes.
+   The mark and the LEXICON lettering are two pictures cut from the same lockup. */
+.brand-mark,
+.brand-word {
   flex: none;
-  width: 21px;
-  height: 26px;
   background: currentColor;
-  -webkit-mask: url(/static/logo-mark.png) center / contain no-repeat;
-  mask: url(/static/logo-mark.png) center / contain no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+}
+.brand-mark {
+  width: 24px;
+  height: 30px;
+  -webkit-mask-image: url(/static/logo-mark.png);
+  mask-image: url(/static/logo-mark.png);
+}
+.brand-word {
+  width: 100px;
+  height: 13px;
+  -webkit-mask-image: url(/static/logo-word.png);
+  mask-image: url(/static/logo-word.png);
 }
 
 .icon-btn {
@@ -596,7 +608,9 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
   /* Menu, logo and name stay in view. The search box takes the rest of the row, and on a very narrow
      screen (it needs about 150px) it drops to a row of its own instead of getting squeezed. */
   .topbar { flex-wrap: wrap; padding: 8px 12px; gap: 8px 10px; }
-  .brand { width: auto; gap: 8px; margin-right: 14px; font-size: 21px; } /* breathing room before the search box */
+  .brand { width: auto; gap: 9px; margin-right: 14px; } /* breathing room before the search box */
+  .brand-mark { width: 21px; height: 26px; }
+  .brand-word { width: 88px; height: 11.4px; }
   .search { flex: 1 1 150px; min-width: 150px; max-width: none; }
   .search input { font-size: 16px; } /* under 16px, iPhones zoom the page in when the box is tapped */
 
