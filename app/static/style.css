@@ -357,7 +357,8 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
   line-height: 1.3;
 }
 .card:hover .card-title { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--faint); }
-.card-meta { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: -4px; font-size: 12px; color: var(--muted); }
+.tag { padding: 0 6px; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; line-height: 17px; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; }
+.card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin-top: -4px; font-size: 12px; color: var(--muted); }
 .note { margin-top: -4px; font-size: 12px; color: var(--muted); }
 .note.is-warn { color: var(--warn); }
 
@@ -392,7 +393,7 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
   line-height: 1.25;
 }
 .result-title:hover { text-decoration: underline; text-underline-offset: 3px; }
-.result-meta { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 2px; font-size: 13px; color: var(--muted); }
+.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin-top: 2px; font-size: 13px; color: var(--muted); }
 .result-meta span { overflow-wrap: anywhere; }
 .result-meta .hits { color: var(--faint); }
 
@@ -441,6 +442,64 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
 .viewer-body { flex: 1; min-height: 0; min-width: 0; display: flex; background: #4a4e53; overflow: auto; -webkit-overflow-scrolling: touch; }
 .viewer-body iframe { flex: 1 1 auto; align-self: stretch; width: 100%; min-width: 0; height: 100%; border: 0; }
 .viewer-msg { margin: auto; max-width: 44ch; padding: 24px; text-align: center; color: #e4e9f5; }
+
+/* Lexicon's own page reader: every page is a picture as wide as the screen, stacked in an ordinary scrolling page. */
+.viewer-body.is-reader { display: block; overscroll-behavior: contain; }
+.reader { width: 100%; max-width: 980px; margin: 0 auto; padding: 8px 0 96px; }
+.rpage {
+  position: relative;
+  width: 100%;
+  margin: 0 0 8px;
+  overflow: hidden;
+  background: #f4f4f1;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, .35);
+}
+.rpage img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.rnum { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; color: #9a9a94; font-size: 22px; }
+.rpage.is-loaded .rnum { display: none; }
+.rpage.is-failed { cursor: pointer; }
+.rpage.is-failed .rnum { font-size: 15px; }
+.reader-pill {
+  position: absolute;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  transform: translateX(-50%);
+  color: #fff;
+  background: rgba(18, 22, 32, .86);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 999px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, .45);
+  font-size: 15px;
+  white-space: nowrap;
+}
+.reader-pill[hidden] { display: none; }
+.rp-btn { display: grid; place-items: center; width: 40px; height: 40px; color: inherit; background: none; border: 0; border-radius: 999px; }
+.rp-btn:disabled { opacity: .35; }
+.rp-btn:not(:disabled):active { background: rgba(255, 255, 255, .16); }
+.rp-num {
+  width: 3.4em;
+  height: 36px;
+  padding: 0;
+  text-align: center;
+  color: inherit;
+  background: rgba(255, 255, 255, .12);
+  border: 0;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 16px; /* under 16px, iPhones zoom the page in when the box is tapped */
+  font-variant-numeric: tabular-nums;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.rp-num:focus { outline: 2px solid var(--focus); outline-offset: 0; }
+.rp-of { padding: 0 10px 0 8px; color: rgba(255, 255, 255, .78); font-variant-numeric: tabular-nums; }
 
 /* ---------- settings ---------- */
 
@@ -522,6 +581,10 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
 
 /* ---------- small screens ---------- */
 
+@media (pointer: coarse) {
+  .side-foot .icon-btn { width: 44px; height: 44px; } /* a comfortable tap target */
+}
+
 @media (hover: none) {
   .search kbd { display: none; }
   .search input { padding-right: 14px; } /* no "/" hint on touch screens, so no room to reserve for it */
@@ -547,6 +610,9 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
     box-shadow: 0 0 40px rgba(0, 0, 0, .5);
   }
   body.nav-open .sidebar { transform: none; }
+  /* Status, Rescan and Settings sit at the top of the drawer. A button at the bottom edge of a full-height
+     drawer can end up behind a phone browser's toolbar, where taps never reach it. */
+  .side-foot { order: -1; border-top: 0; border-bottom: 1px solid var(--line); }
   body.nav-open .scrim { display: block; position: fixed; inset: 0; z-index: 20; background: rgba(5, 8, 16, .6); }
 
   .grid { grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 26px 16px; }
@@ -557,6 +623,8 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
 }
 
 @media (max-width: 640px) {
+  .reader { padding-top: 0; }
+  .rpage { margin-bottom: 6px; box-shadow: none; }
   .row { flex-wrap: wrap; }
   .row-text { flex-basis: 100%; }
   .about { grid-template-columns: minmax(0, 1fr); gap: 2px 0; }

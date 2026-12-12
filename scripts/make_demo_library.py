@@ -4,11 +4,13 @@ Usage:  python scripts/make_demo_library.py /tmp/demo/pdfs
 Then:   LEXICON_LIBRARY=/tmp/demo/pdfs LEXICON_CONFIG=/tmp/demo/config PORT=8484 python -m app
 
 It looks like a real home folder: a garage, the house, a network closet, a car audio project, a home theater, plus
-recipes, taxes and a scanned page that needs OCR to be searchable.
+recipes, taxes, a scanned page that needs OCR to be searchable, and a few files that aren't PDFs (a Word document,
+a text note and a photo of a receipt).
 """
 import pathlib
 import random
 import sys
+import zipfile
 
 import pymupdf
 
@@ -109,3 +111,43 @@ d = pymupdf.open()
 np_ = d.new_page()
 np_.insert_image(np_.rect, pixmap=pix)
 d.save(root / "Scans" / "Shipment Manifest.pdf")
+
+# --- files that aren't PDFs: Word documents, text notes and pictures are read too
+W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+
+
+def word_file(path, heading, lines, table):
+    """A small .docx written by hand, so this script needs nothing beyond PyMuPDF."""
+    body = f'<w:p><w:r><w:rPr><w:b/><w:sz w:val="36"/></w:rPr><w:t>{heading}</w:t></w:r></w:p>'
+    body += "".join(f"<w:p><w:r><w:t>{line}</w:t></w:r></w:p>" for line in lines)
+    rows = "".join("<w:tr>" + "".join(f"<w:tc><w:p><w:r><w:t>{c}</w:t></w:r></w:p></w:tc>" for c in row) + "</w:tr>" for row in table)
+    parts = {
+        "[Content_Types].xml": '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+        "_rels/.rels": '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+        "word/document.xml": f'<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="{W}"><w:body>{body}<w:tbl><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/><w:insideH w:val="single" w:sz="4"/><w:insideV w:val="single" w:sz="4"/></w:tblBorders></w:tblPr>{rows}</w:tbl></w:body></w:document>',
+    }
+    path = root / path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as z:
+        for name, data in parts.items():
+            z.writestr(name, data)
+
+
+word_file(
+    "Home/Warranty Registration.docx",
+    "Appliance warranty registration",
+    ["Keep this page with the receipts. The extended warranty covers the compressor for five years and the control board for two.",
+     "Call the service line before any repair, or the warranty may not apply."],
+    [["Appliance", "Warranty ends"], ["Refrigerator", "March 2029"], ["Dishwasher", "June 2026"], ["Dryer", "November 2027"]],
+)
+(root / "Home").mkdir(parents=True, exist_ok=True)
+(root / "Home" / "Appliance Notes.txt").write_text(
+    "Appliance notes\n\n- Dishwasher: run the rinse aid refill every month.\n- Fridge: replace the water filter in April and October.\n"
+    "- Dryer: the warranty card is in the kitchen drawer.\n", encoding="utf-8")
+
+# a photo of a receipt: pixels only, so it is searchable through OCR like the scanned PDF
+shot = pymupdf.open()
+rp = shot.new_page(width=420, height=300)
+rp.insert_textbox(pymupdf.Rect(24, 26, 396, 280), "HARDWARE DEPOT\nCopper fittings   $18.40\nSolder and flux   $9.15\nTotal   $27.55", fontsize=22, fontname="cour")
+(root / "Taxes" / "2024").mkdir(parents=True, exist_ok=True)
+rp.get_pixmap(dpi=150).save(root / "Taxes" / "2024" / "Hardware Receipt.png")

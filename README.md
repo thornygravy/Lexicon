@@ -7,14 +7,14 @@
 <br>
 
 <p align="center">
-  A self-hosted library for your PDFs. Point it at the folders you already have and get a fast web UI to browse them and search inside every one, including scanned pages.<br>
-  Think Jellyfin, but for PDFs: your folders stay exactly as they are, and Lexicon builds a searchable library on top.
+  A self-hosted library for your PDFs, Word files, images and text files. Point it at the folders you already have and get a fast web UI to browse them and search inside every one, including scanned pages.<br>
+  Think Jellyfin, but for documents: your folders stay exactly as they are, and Lexicon builds a searchable library on top.
 </p>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/folders-dark.png">
-    <img src="docs/screenshots/folders-light.png" alt="Lexicon browsing a library of PDFs, with the folder tree on the left" width="900">
+    <img src="docs/screenshots/folders-light.png" alt="Lexicon browsing a library, with the folder tree on the left" width="900">
   </picture>
 </p>
 
@@ -32,7 +32,7 @@
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png">
         <img src="docs/screenshots/settings-light.png" alt="The settings page">
       </picture>
-      <br><sub>Settings: theme, card size and search previews</sub>
+      <br><sub>Settings: theme, card size, search previews and the document viewer</sub>
     </td>
   </tr>
 </table>
@@ -59,7 +59,7 @@ services:
 docker compose up -d
 ```
 
-Open <http://localhost:8484>. Your first scan starts right away. PDFs appear as soon as their text is read, and scanned pages become searchable as OCR finishes them.
+Open <http://localhost:8484>. Your first scan starts right away. Documents appear as soon as their text is read, and scanned pages become searchable as OCR finishes them.
 
 The image is built and published automatically by GitHub Actions for `amd64` and `arm64` (Raspberry Pi and other ARM servers). Nothing to compile on your side.
 
@@ -74,11 +74,12 @@ Your index lives in `/config`, so an update keeps it. Besides `latest`, there ar
 ## What you get
 
 - **Your folders, as they are.** Subfolders become folders in the UI. Natural sorting puts "Chapter 2" before "Chapter 10".
-- **Search inside every PDF.** Results are a compact list of PDFs; press See on one to read a highlighted excerpt and jump to every page in that document that matches. Search also matches file names, ignores accents, and understands word endings (`noodle` finds `noodles`). Put words in "quotes" to match a phrase.
-- **OCR for scans.** Pages without a text layer are read with Tesseract. Each page is saved as it finishes, so you can search a 400-page scan before it's done.
+- **More than PDFs.** Lexicon reads `.pdf`, `.docx` (Word), `.png`, `.jpg` / `.jpeg` and `.txt`. They're for viewing only: nothing is ever edited, and Download gives you the original file back. Word and text files are searchable straight away; pictures are read with OCR.
+- **Search inside every document.** Results are a compact list; press See on one to read a highlighted excerpt and jump to every page in that document that matches. Search also matches file names, ignores accents, and understands word endings (`noodle` finds `noodles`). Put words in "quotes" to match a phrase.
+- **OCR for scans.** Pages without a text layer, and pictures of text, are read with Tesseract. Each page is saved as it finishes, so you can search a 400-page scan before it's done.
 - **Thumbnails, recently added, sort by name, date, size or page count.**
-- **Settings** (the cog at the bottom of the sidebar): light, dark or system theme, card size, whether PDFs show their page count and size, and whether search previews open by themselves. They're saved in your browser, so each device keeps its own and Lexicon stores nothing extra.
-- **Works on a phone.** The sidebar becomes a drawer.
+- **Settings** (the cog in the sidebar): light, dark or system theme, card size, whether documents show their page count and size, whether search previews open by themselves, and which viewer to use. They're saved in your browser, so each device keeps its own and Lexicon stores nothing extra.
+- **Works on a phone.** The sidebar becomes a drawer, and documents open in Lexicon's own page reader: every page is as wide as the screen, you scroll through them, and a small page box at the bottom jumps to any page. Search words are highlighted on the page. (Phone browsers can't be relied on to scroll and zoom a PDF shown inside a page, which is why the reader exists. On a computer, Lexicon uses your browser's own viewer. You can change that in Settings.)
 
 <p align="center">
   <picture>
@@ -89,8 +90,9 @@ Your index lives in `/config`, so an update keeps it. Besides `latest`, there ar
 
 ## How it works
 
-- **Your PDFs are never modified.** The library is only read, so you can mount it with `:ro`. OCR text, the search index and thumbnails live in `/config`.
-- **`/config` is disposable.** Delete it and Lexicon rebuilds everything from your PDFs. Back it up if you'd rather not wait for OCR again.
+- **Your files are never modified.** The library is only read, so you can mount it with `:ro`. OCR text, the search index, thumbnails and the PDF copies described next all live in `/config`.
+- **Word files, pictures and text files are turned into a PDF copy for viewing.** Each is converted once and kept in `/config/converted`, then rebuilt automatically if the original changes and removed if the original goes away. Search, OCR, thumbnails and the page reader all work from that copy.
+- **`/config` is disposable.** Delete it and Lexicon rebuilds everything from your files. Back it up if you'd rather not wait for OCR again.
 - **Scanning is a periodic check, not a file watcher,** so it works on NFS and SMB shares. Press **Rescan** in the sidebar to check immediately.
 - **Safe against a missing mount.** If the library folder is empty or unreadable on a scan, Lexicon keeps the existing index instead of wiping it.
 - Hidden files and folders (starting with `.`) and system folders like `@eaDir` and `#recycle` are skipped. Symlinked folders are not followed.
@@ -102,12 +104,12 @@ Set these as environment variables.
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `PUID`, `PGID` | `1000` | User and group the app runs as. Files in `/config` are owned by them. |
-| `LEXICON_SCAN_INTERVAL` | `300` | Seconds between checks for new, changed or removed PDFs. `0` means only at startup and when you press Rescan. |
+| `LEXICON_SCAN_INTERVAL` | `300` | Seconds between checks for new, changed or removed files. `0` means only at startup and when you press Rescan. |
 | `LEXICON_OCR` | `true` | Turn OCR on or off. |
 | `LEXICON_OCR_LANGS` | `eng` | Tesseract languages, joined with `+`, e.g. `eng+deu`. They must be installed in the image (see below). |
-| `LEXICON_OCR_WORKERS` | `2` | PDFs OCR'd in parallel. Each uses about one CPU core. |
+| `LEXICON_OCR_WORKERS` | `2` | Documents OCR'd in parallel. Each uses about one CPU core. |
 | `LEXICON_OCR_DPI` | `300` | Resolution pages are rendered at for OCR. `200` is faster and usually fine for clean scans. |
-| `LEXICON_OCR_MIN_CHARS` | `25` | A page with less text than this is treated as a scan and sent to OCR. |
+| `LEXICON_OCR_MIN_CHARS` | `25` | A PDF page with less text than this is treated as a scan and sent to OCR. (Pictures are always read. Word files only have empty pages read, and text files are never read with OCR.) |
 | `LEXICON_USER`, `LEXICON_PASSWORD` | unset | Set both to require a login (HTTP basic auth). |
 | `LEXICON_LOG_LEVEL` | `INFO` | `DEBUG` for more detail. |
 | `PORT` | `8080` | Port inside the container. |
@@ -121,7 +123,7 @@ The published image includes English, German, French, Spanish, Italian, Portugue
       LEXICON_OCR_LANGS: eng+deu
 ```
 
-Each extra language makes OCR a little slower, so list only the ones your PDFs need. Lexicon logs a warning at startup for any requested language that isn't installed. For a language that isn't in the list, see [Build it yourself](#build-it-yourself).
+Each extra language makes OCR a little slower, so list only the ones your documents need. Lexicon logs a warning at startup for any requested language that isn't installed. For a language that isn't in the list, see [Build it yourself](#build-it-yourself).
 
 ## Security
 
@@ -153,8 +155,10 @@ The API is documented at `/docs` while the app is running.
 
 ## Known limits
 
-- Opening a PDF uses your browser's built-in viewer. Page jumps work everywhere; highlighting the search term inside the viewer depends on the browser. Phones usually open the file in their own viewer.
-- A single PDF is OCR'd by one worker. Several large scanned books run in parallel, but one huge book does not split across workers.
+- **Word files are re-flowed, not reproduced.** Lexicon lays the text out again on small pages meant for reading: headings, bold and italic, lists, tables and pictures come through, but headers and footers, text boxes, comments, tracked changes and the exact page layout don't. Password-protected files and the old `.doc` format can't be read. Download gives you the original. Word files over 64 MB and text files over 8 MB are skipped.
+- **Not supported yet:** OpenDocument (`.odt`), WordPad's `.rtf`, `.doc`, other image types (`.gif`, `.webp`, `.tiff`) and everything else that isn't listed above. They're ignored, not changed.
+- On a computer, opening a PDF uses your browser's built-in viewer. Page jumps work everywhere; highlighting the search term inside that viewer depends on the browser. Lexicon's own reader always highlights.
+- A single document is OCR'd by one worker. Several large scanned books run in parallel, but one huge book does not split across workers.
 - Search is word-based with English stemming. It won't find a word that OCR misread.
 - Encrypted PDFs are listed but can't be indexed.
 
@@ -162,8 +166,8 @@ The API is documented at `/docs` while the app is running.
 
 Lexicon is free software under the [GNU Affero General Public License v3.0](LICENSE). You can use, change and share it, and sell it too, as long as anyone you give it to, or anyone who uses your modified version over a network, can get the source under the same license. If you only run it for yourself, nothing changes for you.
 
-It builds on [PyMuPDF](https://pymupdf.readthedocs.io/), which is also AGPL-3.0, and uses [Tesseract](https://github.com/tesseract-ocr/tesseract) (Apache 2.0) for OCR.
+It builds on [PyMuPDF](https://pymupdf.readthedocs.io/), which is also AGPL-3.0, reads Word files with [mammoth](https://github.com/mwilliamson/python-mammoth) (BSD 2-Clause), and uses [Tesseract](https://github.com/tesseract-ocr/tesseract) (Apache 2.0) for OCR.
 
 ## Ideas for later
 
-A sorted, category-style view on top of your folders, multiple libraries, per-user accounts, a bundled PDF reader with in-page highlights, OPDS, a REST token for scripts, and a file watcher for local disks.
+More formats (OpenDocument, RTF, more image types), a sorted, category-style view on top of your folders, multiple libraries, per-user accounts, OPDS, a REST token for scripts, and a file watcher for local disks.

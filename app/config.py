@@ -24,7 +24,7 @@ def _env_bool(name: str, default: bool) -> bool:
 
 @dataclass(frozen=True)
 class Settings:
-    library: Path  # where the PDFs live; never written to
+    library: Path  # where the documents live; never written to
     config: Path  # database and thumbnails
     scan_interval: int  # seconds between rescans; 0 = only at startup and on demand
     ocr_enabled: bool
@@ -42,6 +42,10 @@ class Settings:
     @property
     def thumbs_dir(self) -> Path:
         return self.config / "thumbs"
+
+    @property
+    def converted_dir(self) -> Path:
+        return self.config / "converted"  # PDF versions of Word files, images and text files
 
     @property
     def auth_enabled(self) -> bool:

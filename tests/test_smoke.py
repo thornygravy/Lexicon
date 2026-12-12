@@ -50,7 +50,7 @@ def library(tmp_path: Path) -> Path:
     make_text_pdf(lib / "Books" / "Chapter 10.pdf", ["The tenth chapter."])
     make_text_pdf(lib / "Books" / "Chapter 2.pdf", ["The second chapter."])
     make_text_pdf(lib / ".hidden" / "secret.pdf", ["Should never be indexed."])
-    (lib / "notes.txt").write_text("not a pdf")
+    (lib / "notes.rtf").write_text("{\\rtf1 not a supported format yet}")
     (lib / "broken.pdf").write_bytes(b"this is not a pdf at all")
     locked = pymupdf.open()
     locked.new_page().insert_text((72, 72), "classified")

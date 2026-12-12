@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__
+from . import __version__, formats, pages
 from .config import Settings, load_settings
 from .db import Database
 from .indexer import Indexer
@@ -21,6 +21,7 @@ from .search import matching_pages, search_documents
 log = logging.getLogger("lexicon")
 
 STATIC_DIR = Path(__file__).parent / "static"
+NO_CACHE = {"Cache-Control": "no-cache"}  # keep a copy, but ask the server before using it
 _DIGITS = re.compile(r"(\d+)")
 
 
@@ -36,10 +37,24 @@ def clean_folder(path: str) -> str:
     return "/".join(parts)
 
 
+class StaticFilesNoCache(StaticFiles):
+    """Static files that are re-checked on every load (a cheap 304 when unchanged).
+
+    Without a Cache-Control header, phones keep an old app.js for days and run it against a new page.
+    """
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def doc_json(row) -> dict:
     indexed = row["indexed_at"]
     return {
         "id": row["id"],
+        "kind": formats.kind_of(row["filename"]) or "pdf",
+        "version": f"{indexed or 0}.{formats.CONVERTER_VERSION}",  # changes whenever the pictures of its pages would
         "title": Path(row["filename"]).stem,
         "filename": row["filename"],
         "path": row["path"],
@@ -127,11 +142,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # ------------------------------------------------------------------ pages
 
+    def _asset_stamp(name: str) -> str:
+        try:
+            return str(int((STATIC_DIR / name).stat().st_mtime))
+        except OSError:
+            return "0"
+
     @app.get("/", include_in_schema=False)
     def index():
-        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+        # Version the script and stylesheet URLs, so a browser that kept an old copy fetches the new one.
+        page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        for name in ("app.js", "style.css"):
+            page = page.replace(f"/static/{name}", f"/static/{name}?v={_asset_stamp(name)}")
+        return Response(page, media_type="text/html; charset=utf-8", headers=NO_CACHE)
 
-    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    app.mount("/static", StaticFilesNoCache(directory=STATIC_DIR), name="static")
 
     @app.get("/healthz", include_in_schema=False)
     def healthz():
@@ -265,19 +290,71 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def document(doc_id: int):
         return doc_json(_row(doc_id))
 
-    @app.get("/api/documents/{doc_id}/file")
-    def document_file(doc_id: int, download: bool = False):
-        row = _row(doc_id)
+    def _original(row):
         path = settings.library / row["path"]
         if not path.is_file():
             raise HTTPException(404, "This file is no longer on disk. Rescan the library to refresh it.")
+        return path
+
+    def _view(row) -> Path:
+        """The PDF form of a document: the file itself, or its converted copy (made now if it's missing)."""
+        source = _original(row)
+        try:
+            return formats.ensure_pdf(settings.converted_dir, source, row["path"], row["size"], row["mtime_ns"])
+        except formats.ConversionError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.get("/api/documents/{doc_id}/file")
+    def document_file(doc_id: int, download: bool = False):
+        """The original file, exactly as it is in the library."""
+        row = _row(doc_id)
         return FileResponse(
-            path,
-            media_type="application/pdf",
+            _original(row),
+            media_type=formats.media_type(row["filename"]),
             filename=row["filename"],
             content_disposition_type="attachment" if download else "inline",
             headers={"X-Content-Type-Options": "nosniff"},
         )
+
+    @app.get("/api/documents/{doc_id}/pdf")
+    def document_pdf(doc_id: int):
+        """The document as a PDF, for viewing. Word files, images and text files are converted once and kept."""
+        row = _row(doc_id)
+        return FileResponse(
+            _view(row),
+            media_type="application/pdf",
+            filename=Path(row["filename"]).stem + ".pdf",
+            content_disposition_type="inline",
+            headers={"X-Content-Type-Options": "nosniff"},
+        )
+
+    @app.get("/api/documents/{doc_id}/layout")
+    def document_layout(doc_id: int):
+        row = _row(doc_id)
+        try:
+            return {"pages": pages.layout(_view(row))}
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(422, f"Can't read this file: {exc}") from exc
+
+    @app.get("/api/documents/{doc_id}/pages/{number}.jpg")
+    def document_page(
+        doc_id: int,
+        number: int,
+        w: int = Query(1000, ge=pages.MIN_WIDTH, le=pages.MAX_WIDTH),
+        q: str = Query("", max_length=300),
+        v: str = "",
+    ):
+        """One page as a JPEG, drawn at the requested width with the search words marked."""
+        row = _row(doc_id)
+        try:
+            data = pages.render(_view(row), number, w, q)
+        except pages.PageError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        # The picture only changes when the file does, and `v` carries that, so it can be kept for good.
+        cache = "private, max-age=31536000, immutable" if v else "no-cache"
+        return Response(data, media_type="image/jpeg", headers={"Cache-Control": cache})
 
     @app.get("/api/documents/{doc_id}/thumb")
     def document_thumb(doc_id: int):

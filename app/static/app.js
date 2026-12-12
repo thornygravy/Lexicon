@@ -55,6 +55,7 @@
     if (!res.ok) {
       const err = new Error(`HTTP ${res.status}`);
       err.status = res.status;
+      try { err.detail = (await res.json()).detail; } catch { /* no explanation sent */ }
       throw err;
     }
     return res.json();
@@ -83,6 +84,7 @@
     lastFolder: '',
     navCount: 0,
     viewerKey: null,
+    reader: null,        // the page reader's working parts while a document is open in it
     pollTimer: null,
   };
 
@@ -186,6 +188,10 @@
     return img;
   }
 
+  const typeTag = (doc) => (doc.kind && doc.kind !== 'pdf'
+    ? el('span', { class: 'tag' }, doc.filename.split('.').pop().toUpperCase())
+    : null);
+
   function docCard(doc) {
     let note = null;
     if (doc.status === 'error') note = el('div', { class: 'note is-warn', title: doc.error || '' }, doc.error || 'This file can’t be read.');
@@ -194,7 +200,7 @@
     return el('a', { class: 'card', href: hashes.doc(doc.id), title: doc.path },
       el('div', { class: 'cover' }, thumb(doc)),
       el('div', { class: 'card-title' }, doc.title),
-      doc.status === 'error' ? null : el('div', { class: 'card-meta' }, el('span', null, plural(doc.pages, 'page')), el('span', null, fmtSize(doc.size))),
+      doc.status === 'error' ? null : el('div', { class: 'card-meta' }, el('span', null, plural(doc.pages, 'page')), el('span', null, fmtSize(doc.size)), typeTag(doc)),
       note);
   }
 
@@ -244,7 +250,7 @@
       el('div', null,
         atRoot ? null : breadcrumbs(data.breadcrumbs.slice(0, -1)),
         el('h1', null, title),
-        el('div', { class: 'sub' }, plural(data.total, 'PDF'))),
+        el('div', { class: 'sub' }, plural(data.total, 'document'))),
       tools));
 
     if (data.total === 0) {
@@ -264,7 +270,7 @@
     }
 
     if (data.documents.length) {
-      if (data.folders.length || showedRecent) page.append(el('h2', null, atRoot ? 'PDFs in the library folder' : 'PDFs in this folder'));
+      if (data.folders.length || showedRecent) page.append(el('h2', null, atRoot ? 'Documents in the library folder' : 'Documents in this folder'));
       page.append(el('div', { class: 'grid' }, data.documents.map(docCard)));
     }
     return page;
@@ -272,15 +278,15 @@
 
   function emptyLibrary(atRoot) {
     if (!atRoot) {
-      return el('div', { class: 'empty' }, el('h1', null, 'No PDFs here'), el('p', null, 'This folder is empty. Pick another one from the list.'));
+      return el('div', { class: 'empty' }, el('h1', null, 'No documents here'), el('p', null, 'This folder is empty. Pick another one from the list.'));
     }
     const interval = state.status && state.status.scan_interval;
     const every = interval ? `Lexicon checks for new files every ${interval >= 120 ? `${Math.round(interval / 60)} minutes` : `${interval} seconds`}, or you can` : 'You can';
     return el('div', { class: 'empty' },
       el('h1', null, 'Your library is empty'),
-      el('p', null, 'Put PDFs in the folder you mounted at ', el('code', null, '/pdfs'), '. Subfolders become folders here.'),
+      el('p', null, 'Put PDFs, Word files, images or text files in the folder you mounted at ', el('code', null, '/pdfs'), '. Subfolders become folders here.'),
       el('p', null, `${every} look for them now.`),
-      el('button', { class: 'btn', type: 'button', onclick: rescan }, 'Look for PDFs'));
+      el('button', { class: 'btn', type: 'button', onclick: rescan }, 'Look for files'));
   }
 
   // ---------------------------------------------------------------- settings
@@ -319,9 +325,9 @@
       ? `Every ${st.scan_interval >= 120 ? plural(Math.round(st.scan_interval / 60), 'minute') : plural(st.scan_interval, 'second')}`
       : 'Only at startup, and when you press Rescan';
     const facts = [
-      ['PDFs', `${plural(st.documents, 'PDF')}, ${plural(st.pages, 'page')}`],
+      ['Documents', `${plural(st.documents, 'document')}, ${plural(st.pages, 'page')}`],
       ['Reading scanned pages', st.ocr_enabled ? `On (${(st.ocr_langs || 'eng').split('+').join(', ')})` : 'Off'],
-      ['Looks for new PDFs', every],
+      ['Looks for new files', every],
       ['Version', st.version],
     ];
     return el('dl', { class: 'about' }, facts.flatMap(([k, v]) => [el('dt', null, k), el('dd', null, v)]));
@@ -340,11 +346,11 @@
         row('Theme', 'System follows your device’s light or dark setting.',
           segmented('Theme', [['system', 'System'], ['dark', 'Dark'], ['light', 'Light']], store.get('lexicon.theme', 'system'),
             (value) => remember('theme', value))),
-        row('Card size', 'Compact fits more PDFs on the screen.',
+        row('Card size', 'Compact fits more documents on the screen.',
           segmented('Card size', [['comfortable', 'Comfortable'], ['compact', 'Compact']], store.get('lexicon.density', 'comfortable'),
             (value) => remember('density', value))),
-        row('Details under each PDF', 'Show the page count and file size.',
-          toggle('Show details under each PDF', store.get('lexicon.details', 'yes') !== 'no',
+        row('Details under each document', 'Show the page count and file size.',
+          toggle('Show details under each document', store.get('lexicon.details', 'yes') !== 'no',
             (on) => remember('details', on ? 'yes' : 'no')))),
 
       panel('Search',
@@ -352,20 +358,25 @@
           toggle('Open previews automatically', state.expandResults,
             (on) => remember('expandResults', on ? 'yes' : 'no')))),
 
+      panel('Reading',
+        row('Document viewer', 'Automatic uses Lexicon’s own page reader on phones and tablets, where browsers can’t scroll or zoom a PDF shown inside a page, and your browser’s viewer on a computer.',
+          segmented('Document viewer', [['auto', 'Automatic'], ['native', 'Browser’s own'], ['reader', 'Lexicon’s reader']], store.get('lexicon.viewer', 'auto'),
+            (value) => remember('viewer', value)))),
+
       panel('Library',
         libraryFacts(st),
-        row('Rescan now', 'Look for new, changed and removed PDFs. Lexicon also checks on its own.',
+        row('Rescan now', 'Look for new, changed and removed files. Lexicon also checks on its own.',
           el('button', { class: 'btn', type: 'button', onclick: () => { rescan(); toast('Looking for changes'); } }, 'Rescan')),
         el('p', { class: 'row-help foot' }, 'To change how Lexicon scans or reads scans, edit your compose file and restart. ',
           el('a', { href: 'https://github.com/thornygravy/lexicon#configuration', target: '_blank', rel: 'noopener' }, 'What each option does'))),
 
       panel('This device',
-        row('Reset settings', 'Go back to the defaults on this device. Your PDFs and index aren’t touched.',
+        row('Reset settings', 'Go back to the defaults on this device. Your files and index aren’t touched.',
           el('button', {
             class: 'btn',
             type: 'button',
             onclick: () => {
-              ['theme', 'density', 'details', 'expandResults', 'sort', 'order'].forEach((k) => store.remove(`lexicon.${k}`));
+              ['theme', 'density', 'details', 'expandResults', 'viewer', 'sort', 'order'].forEach((k) => store.remove(`lexicon.${k}`));
               state.sort = 'name';
               state.order = 'asc';
               applyPrefs();
@@ -384,7 +395,7 @@
 
     const head = el('div', null,
       el('h1', null, `“${q}”`),
-      el('div', { class: 'sub' }, first.total ? plural(first.total, 'PDF') + (folder ? ` in ${folder}` : '') : `Nothing found${folder ? ` in ${folder}` : ''}`));
+      el('div', { class: 'sub' }, first.total ? plural(first.total, 'document') + (folder ? ` in ${folder}` : '') : `Nothing found${folder ? ` in ${folder}` : ''}`));
     if (scopeFolder) {
       const box = el('input', { type: 'checkbox', checked: !!folder });
       box.addEventListener('change', () => { location.hash = hashes.search(q, box.checked ? scopeFolder : ''); });
@@ -395,7 +406,7 @@
     if (!first.total) {
       const working = state.status && (state.status.queued || state.status.ocr_pages_left);
       page.append(el('div', { class: 'empty', style: 'margin-top:4vh' },
-        el('p', null, 'No PDF has those words in its text or its file name. Check the spelling, or try fewer words.'),
+        el('p', null, 'No document has those words in its text or its file name. Check the spelling, or try fewer words.'),
         working ? el('p', null, 'Lexicon is still reading some files. Scanned pages become searchable as soon as they’re read.') : null));
       return page;
     }
@@ -433,6 +444,7 @@
 
     const meta = el('div', { class: 'result-meta' },
       el('span', null, doc.folder || 'Library'),
+      typeTag(doc),
       el('span', { class: 'hits' }, hasText ? (pagesHit === 1 ? '1 page matches' : `${pagesHit.toLocaleString()} pages match`) : 'File name matches'));
 
     const main = el('div', { class: 'result-main' }, el('a', { class: 'result-title', href }, doc.title), meta);
@@ -577,10 +589,10 @@
     let text;
     let busy = false;
     if (s.last_scan_error) { text = s.last_scan_error; box.classList.add('is-warn'); }
-    else if (s.last_scan === null) { text = 'Looking for PDFs'; busy = true; }
-    else if (s.queued) { text = `Indexing ${plural(s.queued, 'PDF')}`; busy = true; }
+    else if (s.last_scan === null) { text = 'Looking for files'; busy = true; }
+    else if (s.queued) { text = `Indexing ${plural(s.queued, 'file')}`; busy = true; }
     else if (s.ocr_pages_left) { text = `Reading scans, ${plural(s.ocr_pages_left, 'page')} left`; busy = true; }
-    else { text = `${plural(s.documents, 'PDF')}, ${plural(s.pages, 'page')}`; }
+    else { text = `${plural(s.documents, 'document')}, ${plural(s.pages, 'page')}`; }
     box.replaceChildren(...[busy ? el('span', { class: 'dot' }) : null, el('span', null, text)].filter(Boolean));
   }
 
@@ -612,14 +624,185 @@
 
   // ---------------------------------------------------------------- viewer
 
+  // Browsers on phones and tablets can't be relied on to show a PDF inside a page: iOS draws the first page at
+  // its own size and won't flip or scroll it, and Android offers a download instead. So there Lexicon draws the
+  // pages itself (server-made pictures, one per page, as wide as the screen). Computers keep the browser's viewer.
+  function useReader() {
+    const choice = store.get('lexicon.viewer', 'auto');
+    if (choice === 'reader') return true;
+    if (choice === 'native') return false;
+    const touch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    return touch || ios || navigator.pdfViewerEnabled === false;
+  }
+
+  const CHEVRONS = {
+    prev: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>',
+    next: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
+  };
+  const BLANK_GIF = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+
+  function teardownReader() {
+    const r = state.reader;
+    if (!r) return;
+    state.reader = null;
+    r.io.disconnect();
+    clearTimeout(r.saveTimer);
+    r.body.removeEventListener('scroll', r.onScroll);
+    window.removeEventListener('resize', r.onResize);
+    r.pill.remove();
+    r.body.classList.remove('is-reader');
+  }
+
+  async function mountReader(body, doc, startPage, q, key) {
+    const layout = await api(`/api/documents/${doc.id}/layout`);
+    if (state.viewerKey !== key) return;
+    const sizes = layout.pages.flatMap(([w, h, n]) => Array.from({ length: n }, () => [w, h]));
+    const total = sizes.length;
+    if (!total) { body.replaceChildren(el('div', { class: 'viewer-msg' }, 'This file has no pages to show.')); return; }
+
+    const reader = el('div', { class: 'reader' });
+    const pages = sizes.map((_, i) => el('div', { class: 'rpage' }, el('span', { class: 'rnum', 'aria-hidden': 'true' }, i + 1)));
+    reader.append(...pages);
+
+    const input = el('input', { class: 'rp-num', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off', 'aria-label': 'Page number' });
+    const prev = el('button', { class: 'rp-btn', type: 'button', 'aria-label': 'Previous page', html: CHEVRONS.prev });
+    const next = el('button', { class: 'rp-btn', type: 'button', 'aria-label': 'Next page', html: CHEVRONS.next });
+    const pill = el('div', { class: 'reader-pill', hidden: total < 2 }, prev, input, el('span', { class: 'rp-of' }, `of ${total.toLocaleString()}`), next);
+
+    body.classList.add('is-reader');
+    body.replaceChildren(reader);
+    $('#viewer').append(pill);
+
+    let tops = [];
+    let width = 0;
+    let current = 0;
+
+    const pictureWidth = () => {
+      const wanted = reader.clientWidth * Math.min(window.devicePixelRatio || 1, 3) * 1.25;
+      return Math.max(800, Math.min(2000, Math.ceil(wanted / 200) * 200));
+    };
+    const pictureUrl = (n) => `/api/documents/${doc.id}/pages/${n}.jpg?w=${pictureWidth()}&v=${doc.version}${q ? `&q=${enc(q)}` : ''}`;
+
+    function measure() {
+      width = reader.clientWidth;
+      pages.forEach((node, i) => { node.style.height = `${Math.round(width * sizes[i][1] / sizes[i][0])}px`; });
+      const origin = body.getBoundingClientRect().top - body.scrollTop;
+      tops = pages.map((node) => node.getBoundingClientRect().top - origin);
+    }
+
+    function load(node) {
+      if (node.querySelector('img')) return;
+      const n = Number(node.dataset.n);
+      const img = el('img', { alt: `Page ${n}`, decoding: 'async', draggable: 'false' });
+      img.addEventListener('load', () => node.classList.add('is-loaded'));
+      img.addEventListener('error', () => {
+        node.classList.add('is-failed');
+        node.querySelector('.rnum').textContent = 'This page didn’t load. Tap to try again.';
+        node.addEventListener('click', () => {
+          node.classList.remove('is-failed');
+          node.querySelector('.rnum').textContent = String(n);
+          img.removeAttribute('src');
+          img.src = pictureUrl(n);
+        }, { once: true });
+      });
+      img.src = pictureUrl(n);
+      node.prepend(img);
+    }
+
+    function unload(node) {
+      const img = node.querySelector('img');
+      if (!img) return;
+      img.src = BLANK_GIF; // Safari keeps a removed picture's memory until it is pointed at something else
+      img.remove();
+      node.classList.remove('is-loaded', 'is-failed');
+    }
+
+    pages.forEach((node, i) => { node.dataset.n = String(i + 1); });
+    // Only the pages near the screen are kept as pictures, so a long book can't use up a phone's memory.
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) (entry.isIntersecting ? load : unload)(entry.target);
+    }, { root: body, rootMargin: '200% 0px' });
+    pages.forEach((node) => io.observe(node));
+
+    function pageAtTop() {
+      if (body.scrollTop + body.clientHeight >= body.scrollHeight - 4) return total;
+      const y = body.scrollTop + body.clientHeight * 0.3;
+      let lo = 0;
+      let hi = total - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (tops[mid] <= y) lo = mid; else hi = mid - 1;
+      }
+      return lo + 1;
+    }
+
+    function show(n) {
+      current = n;
+      if (document.activeElement !== input) input.value = String(n);
+      prev.disabled = n <= 1;
+      next.disabled = n >= total;
+    }
+
+    function goTo(n) {
+      n = Math.max(1, Math.min(total, Math.round(n) || 1));
+      body.scrollTop = Math.max(0, tops[n - 1] - 6);
+      show(n);
+      saveSpot();
+    }
+
+    // Keep the address in step with the page on screen, so a reload or a shared link comes back to it.
+    function saveSpot() {
+      const r = state.reader;
+      if (!r) return;
+      clearTimeout(r.saveTimer);
+      r.saveTimer = setTimeout(() => {
+        if (state.viewerKey !== key) return;
+        history.replaceState(history.state, '', hashes.doc(doc.id, current, q));
+      }, 300);
+    }
+
+    let frame = 0;
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const n = pageAtTop();
+        if (n !== current) { show(n); saveSpot(); }
+      });
+    };
+    const onResize = () => {
+      if (reader.clientWidth === width) return;
+      const keep = current;
+      measure();
+      body.scrollTop = Math.max(0, tops[keep - 1] - 6);
+    };
+
+    prev.addEventListener('click', () => goTo(current - 1));
+    next.addEventListener('click', () => goTo(current + 1));
+    input.addEventListener('focus', () => input.select());
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+    input.addEventListener('blur', () => { const n = parseInt(input.value, 10); if (n) goTo(n); else show(current); });
+    body.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize);
+    state.reader = { io, body, pill, onScroll, onResize, saveTimer: 0 };
+
+    measure();
+    const first = Math.max(1, Math.min(total, startPage || 1));
+    show(first);
+    body.scrollTop = Math.max(0, tops[first - 1] - 6);
+  }
+
   async function openViewer({ id, page, q }) {
     const key = `${id}:${page}:${q}`;
     const viewer = $('#viewer');
     if (!viewer.hidden && state.viewerKey === key) return;
+    teardownReader();
     state.viewerKey = key;
     viewer.hidden = false;
     document.body.classList.remove('nav-open');
     document.body.style.overflow = 'hidden';
+    $('#viewerBody').replaceChildren(); // moving from one document to another: don't leave the old pages up while the new ones load
 
     let doc = null;
     try { doc = await api(`/api/documents/${id}`); } catch { /* handled below */ }
@@ -629,26 +812,37 @@
     if (!doc) {
       $('#viewerName').textContent = 'Document not found';
       $('#viewerPath').textContent = '';
-      body.replaceChildren(el('div', { class: 'viewer-msg' }, 'This PDF is no longer in the library. Close this and rescan to refresh the list.'));
+      body.replaceChildren(el('div', { class: 'viewer-msg' }, 'This document is no longer in the library. Close this and rescan to refresh the list.'));
     } else {
-      const url = `/api/documents/${doc.id}/file`;
+      const original = `/api/documents/${doc.id}/file`;
+      const pdf = doc.kind === 'pdf' ? original : `/api/documents/${doc.id}/pdf`; // what a PDF viewer can open
       $('#viewerName').textContent = doc.title;
       $('#viewerPath').textContent = `${doc.folder || 'Library'}, ${plural(doc.pages, 'page')}`;
-      $('#viewerOpen').href = `${url}#page=${page}`;
-      $('#viewerDownload').href = `${url}?download=true`;
+      // New tab: a picture opens as the picture, everything else as a PDF the browser can show. Download: the original.
+      $('#viewerOpen').href = doc.kind === 'image' ? original : `${pdf}#page=${page}`;
+      $('#viewerDownload').href = `${original}?download=true`;
       if (doc.status === 'error') {
         body.replaceChildren(el('div', { class: 'viewer-msg' }, doc.error || 'This file can’t be opened.'));
+      } else if (useReader()) {
+        body.replaceChildren(el('div', { class: 'viewer-msg' }, 'Opening…'));
+        try {
+          await mountReader(body, doc, page, q, key);
+        } catch (err) {
+          if (state.viewerKey === key) body.replaceChildren(el('div', { class: 'viewer-msg' }, err.detail || 'This file can’t be opened.'));
+        }
       } else {
         const hash = `#page=${page}${q ? `&search=${enc(q)}` : ''}`;
-        body.replaceChildren(el('iframe', { src: url + hash, title: doc.title }));
+        body.replaceChildren(el('iframe', { src: pdf + hash, title: doc.title }));
       }
     }
-    $('#viewerClose').focus({ preventScroll: true });
+    // Keyboard users land on Close. On a touch screen it would only show a focus ring nobody asked for.
+    if (state.viewerKey === key && !(window.matchMedia && matchMedia('(pointer: coarse)').matches)) $('#viewerClose').focus({ preventScroll: true });
   }
 
   function closeViewerUI() {
     const viewer = $('#viewer');
     if (viewer.hidden) return;
+    teardownReader();
     viewer.hidden = true;
     state.viewerKey = null;
     $('#viewerBody').replaceChildren();

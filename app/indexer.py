@@ -1,13 +1,13 @@
 """Scans the library, extracts text, runs OCR on pages that need it, makes thumbnails.
 
 The library is only ever read. Everything Lexicon produces (the search index, OCR text,
-thumbnails) lives in the config directory, so the library can be mounted read-only
-and Lexicon can be removed without leaving a trace in your folders.
+thumbnails, PDF versions of Word files and images) lives in the config directory, so the
+library can be mounted read-only and Lexicon can be removed without leaving a trace in your folders.
 
 Work happens in two phases so a big library shows up quickly:
 
-1. Index (fast): read each PDF's text layer, store it, make a thumbnail. The document is
-   searchable from this point on.
+1. Index (fast): read each document's text layer, store it, make a thumbnail. The document is
+   searchable from this point on. Files that aren't PDFs are turned into one first (see formats.py).
 2. OCR (slow): pages with no usable text are rendered and read with Tesseract. Each page is
    saved as it finishes, so search results improve while OCR is still running.
 """
@@ -24,15 +24,12 @@ import time
 
 import pymupdf
 
+from . import formats
 from .config import Settings
 from .db import Database
+from .formats import FITZ_LOCK, ConversionError
 
 log = logging.getLogger("lexicon.indexer")
-
-# PyMuPDF is not safe to call from several threads at once, so every call into it holds
-# this lock. Tesseract runs as a separate process outside the lock, which is where the
-# parallelism comes from.
-FITZ_LOCK = threading.RLock()
 
 IGNORED_DIRS = {"@eaDir", "#recycle", "$RECYCLE.BIN", "lost+found", "System Volume Information"}
 THUMB_WIDTH = 360
@@ -42,7 +39,7 @@ pymupdf.TOOLS.mupdf_display_errors(False)
 
 
 class _Unreadable(Exception):
-    """The file cannot be opened as a PDF (corrupt, password protected, ...)."""
+    """The file cannot be opened (corrupt, password protected, ...)."""
 
 
 class _Stale(Exception):
@@ -205,7 +202,7 @@ class Indexer:
                 return
             dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d not in IGNORED_DIRS)
             for name in filenames:
-                if name.startswith(".") or not name.lower().endswith(".pdf"):
+                if name.startswith(".") or not formats.is_supported(name):
                     continue
                 full = os.path.join(dirpath, name)
                 try:
@@ -274,7 +271,15 @@ class Indexer:
             for doc_id in to_ocr:
                 self._enqueue("o", doc_id)
         if to_index:
-            log.info("Scan found %d new or changed PDFs.", len(to_index))
+            log.info("Scan found %d new or changed files.", len(to_index))
+
+        # Converted copies only matter for the version of the file that is on record; drop the rest.
+        keep = {
+            formats.converted_name(r["path"], r["size"], r["mtime_ns"])
+            for r in conn.execute("SELECT path, size, mtime_ns FROM documents")
+            if formats.kind_of(r["path"]) not in (None, "pdf")
+        }
+        formats.forget_except(self.s.converted_dir, keep)
 
     # ------------------------------------------------------------------ phase 1: text
 
@@ -316,7 +321,7 @@ class Indexer:
             conn.execute("UPDATE documents SET status='indexing', error=NULL WHERE id=?", (doc_id,))
 
         try:
-            page_count, texts = self._extract(doc_id, self.s.library / row["path"])
+            page_count, texts = self._extract(doc_id, row["path"], size, mtime_ns)
         except _Stopped:
             return False
         except _Unreadable as exc:
@@ -329,7 +334,9 @@ class Indexer:
                 conn.execute("DELETE FROM pages WHERE doc_id=?", (doc_id,))
             return cur.rowcount == 0
 
-        needs_ocr = [len(t.strip()) < self.s.ocr_min_chars for t in texts]
+        # Text and Word files carry their own text, so only a page with nothing on it is worth reading as a picture.
+        threshold = {"text": 0, "docx": 1}.get(formats.kind_of(row["path"]), self.s.ocr_min_chars)
+        needs_ocr = [len(t.strip()) < threshold for t in texts]
         pending = sum(needs_ocr)
         status = "ocr" if pending and self.ocr_enabled else "ready"
         try:
@@ -356,7 +363,15 @@ class Indexer:
             self._enqueue("o", doc_id)
         return False
 
-    def _extract(self, doc_id: int, path) -> tuple[int, list[str]]:
+    def _view_path(self, rel: str, size: int, mtime_ns: int):
+        """The PDF to read for a document: the file itself, or its converted copy."""
+        return formats.ensure_pdf(self.s.converted_dir, self.s.library / rel, rel, size, mtime_ns)
+
+    def _extract(self, doc_id: int, rel: str, size: int, mtime_ns: int) -> tuple[int, list[str]]:
+        try:
+            path = self._view_path(rel, size, mtime_ns)
+        except ConversionError as exc:
+            raise _Unreadable(str(exc)) from exc
         try:
             with FITZ_LOCK:
                 doc = pymupdf.open(path)
@@ -366,6 +381,8 @@ class Indexer:
             with FITZ_LOCK:
                 if doc.needs_pass:
                     raise _Unreadable("This PDF is password protected.")
+                if doc.page_count == 0:
+                    raise _Unreadable("This file has no pages.")
                 page_count = doc.page_count
                 self._make_thumbnail(doc, doc_id)
             texts: list[str] = []
@@ -437,8 +454,12 @@ class Indexer:
             (doc_id,),
         ).fetchall()
 
-        with FITZ_LOCK:
-            doc = pymupdf.open(self.s.library / row["path"])
+        try:
+            view = self._view_path(row["path"], size, mtime_ns)
+            with FITZ_LOCK:
+                doc = pymupdf.open(view)
+        except ConversionError as exc:
+            raise RuntimeError(str(exc)) from exc
         try:
             for item in todo:
                 if self.stop_event.is_set():

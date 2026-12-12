@@ -21,6 +21,15 @@ def _terms(query: str) -> list[tuple[str, bool]]:
     return out
 
 
+def highlight_terms(query: str, limit: int = 8) -> list[str]:
+    """The words and phrases to mark on a page for this query."""
+    seen: list[str] = []
+    for text, _ in _terms(query):
+        if text.lower() not in (t.lower() for t in seen):
+            seen.append(text)
+    return seen[:limit]
+
+
 def build_match(query: str) -> str | None:
     """Turn what a person typed into a safe FTS5 expression.
 
