@@ -150,9 +150,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/", include_in_schema=False)
     def index():
-        # Version the script and stylesheet URLs, so a browser that kept an old copy fetches the new one.
+        # Version the script, stylesheet and tab icon URLs, so a browser that kept an old copy fetches
+        # the new one. Browsers hold on to a favicon far longer than to anything else.
         page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-        for name in ("app.js", "style.css"):
+        for name in ("app.js", "style.css", "favicon-light.png", "favicon-dark.png", "apple-touch-icon.png"):
             page = page.replace(f"/static/{name}", f"/static/{name}?v={_asset_stamp(name)}")
         return Response(page, media_type="text/html; charset=utf-8", headers=NO_CACHE)
 

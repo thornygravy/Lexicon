@@ -253,7 +253,9 @@ def test_web_ui_is_served(client):
         assert client.get(asset).status_code == 200, asset
     # every file the page and stylesheet point at (icons, the logo mask) must actually be served
     css = client.get("/static/style.css").text
-    referenced = set(re.findall(r'(?:href|src)="(/static/[^"]+)"', page.text)) | set(re.findall(r"url\((/static/[^)]+)\)", css))
+    referenced = {u.split("?")[0] for u in re.findall(r'(?:href|src)="(/static/[^"]+)"', page.text) + re.findall(r"url\((/static/[^)]+)\)", css)}
+    # the tab icons carry a version, so an old copy kept by the browser is not reused
+    assert re.search(r'href="/static/favicon-dark\.png\?v=\w+"', page.text) and re.search(r'href="/static/apple-touch-icon\.png\?v=\w+"', page.text)
     assert {"/static/favicon-light.png", "/static/favicon-dark.png", "/static/apple-touch-icon.png", "/static/logo-mark.png"} <= referenced
     for asset in sorted(referenced):
         r = client.get(asset)
