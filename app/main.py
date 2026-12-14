@@ -287,6 +287,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "Document not found")
         return row
 
+    @app.get("/api/documents")
+    def documents_by_id(ids: str = Query("", max_length=400)):
+        """Several documents at once, in the order asked for. Ids that no longer exist are left out."""
+        wanted = list(dict.fromkeys(int(i) for i in ids.split(",") if i.strip().isdigit() and len(i.strip()) < 10))[:60]
+        if not wanted:
+            return {"documents": []}
+        marks = ",".join("?" * len(wanted))
+        rows = {r["id"]: r for r in db.conn().execute(f"SELECT * FROM documents WHERE id IN ({marks})", wanted)}
+        return {"documents": [doc_json(rows[i]) for i in wanted if i in rows]}
+
     @app.get("/api/documents/{doc_id}")
     def document(doc_id: int):
         return doc_json(_row(doc_id))

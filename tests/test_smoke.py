@@ -121,6 +121,20 @@ def test_browse_folders_and_natural_sort(client):
     assert client.get("/api/browse", params={"path": "../etc"}).status_code == 400
 
 
+def test_documents_can_be_fetched_by_id_in_the_order_asked_for(client):
+    ids = [d["id"] for d in client.get("/api/recent", params={"limit": 30}).json()["documents"]]
+    assert len(ids) >= 3
+    ask = [ids[2], ids[0], ids[1]]
+    got = client.get("/api/documents", params={"ids": ",".join(map(str, ask))}).json()["documents"]
+    assert [d["id"] for d in got] == ask and all("title" in d and "kind" in d for d in got)
+    # ids that are gone, repeated or not numbers are skipped instead of failing the request
+    messy = f"{ids[1]},999999,abc,,{ids[1]},-3,{ids[0]}"
+    assert [d["id"] for d in client.get("/api/documents", params={"ids": messy}).json()["documents"]] == [ids[1], ids[0]]
+    assert client.get("/api/documents").json() == {"documents": []}
+    assert client.get("/api/documents", params={"ids": ""}).json() == {"documents": []}
+    assert client.get("/api/documents", params={"ids": "x" * 500}).status_code == 422
+
+
 def test_folder_tree(client):
     tree = client.get("/api/folders").json()
     assert tree["total"] == 7

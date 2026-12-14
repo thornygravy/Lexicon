@@ -336,6 +336,29 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
 .folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 32px 22px; }
+
+/* Recently viewed: one row of cards, as wide as the ones in the grid below, scrolling sideways. */
+.shelf { --shelf-card: 164px; --shelf-gap: 22px; margin-bottom: 8px; }
+:root[data-density="compact"] .shelf { --shelf-card: 128px; --shelf-gap: 16px; }
+.shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 14px; }
+.shelf-head h2 { margin: 0; }
+.shelf-nav { display: flex; gap: 4px; }
+.shelf-nav[hidden] { display: none; }
+.shelf-nav .icon-btn:disabled { opacity: .35; }
+.shelf-row {
+  display: flex;
+  gap: var(--shelf-gap);
+  margin: -4px -4px 0;
+  padding: 4px 4px 8px; /* room for the focus ring, which an overflow box would cut off */
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 4px; /* snap to the card, not to the padding, or the row starts 4px scrolled */
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.shelf-row::-webkit-scrollbar { display: none; }
+.shelf-row .card { flex: 0 0 var(--shelf-card); scroll-snap-align: start; }
+@media (pointer: coarse) { .shelf-nav { display: none; } }
 .card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 
 .cover {
@@ -458,8 +481,12 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
 .viewer-msg { margin: auto; max-width: 44ch; padding: 24px; text-align: center; color: #e4e9f5; }
 
 /* Lexicon's own page reader: every page is a picture as wide as the screen, stacked in an ordinary scrolling page. */
-.viewer-body.is-reader { display: block; overscroll-behavior: contain; }
-.reader { width: 100%; max-width: 980px; margin: 0 auto; padding: 8px 0 96px; }
+/* Auto margins centre the pages when they are shorter than the screen (a landscape picture), and let a long
+   document start at the top and scroll as usual. */
+.viewer-body.is-reader { display: flex; flex-direction: column; overscroll-behavior: contain; }
+.reader { flex: none; width: 100%; max-width: 980px; margin: auto; padding: 8px 0 96px; }
+.reader.is-single { padding: 0; }
+.reader.is-single .rpage { margin-bottom: 0; } /* nothing to leave room for: there is no page number pill, so the page sits dead centre */
 .rpage {
   position: relative;
   width: 100%;
@@ -637,6 +664,10 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
   body.nav-open .scrim { display: block; position: fixed; inset: 0; z-index: 20; background: rgba(5, 8, 16, .6); }
 
   .grid { grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 26px 16px; }
+  /* Cards are a little under half the screen, so the next one peeks in, and the row runs to the screen edges. */
+  .shelf { --shelf-card: min(40vw, 164px); --shelf-gap: 16px; --bleed: clamp(18px, 3vw, 44px); }
+  :root[data-density="compact"] .shelf { --shelf-card: min(28vw, 128px); --shelf-gap: 12px; }
+  .shelf-row { margin-inline: calc(-1 * var(--bleed)); padding-inline: var(--bleed); scroll-padding-inline: var(--bleed); }
   :root[data-density="compact"] .grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 20px 12px; }
   .result { grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 12px; }
   .excerpt { grid-template-columns: 2.6rem minmax(0, 1fr); }

@@ -41,6 +41,26 @@
     remove(key) { try { localStorage.removeItem(key); } catch { /* private mode */ }},
   };
 
+  // Recently viewed: the ids of the documents opened in this browser, newest first. Switched off in Settings.
+  const viewed = {
+    max: 24,
+    on: () => store.get('lexicon.history', 'yes') !== 'no',
+    ids() {
+      try {
+        const list = JSON.parse(store.get('lexicon.recent', '[]'));
+        return Array.isArray(list) ? list.filter((n) => Number.isInteger(n)) : [];
+      } catch { return []; }
+    },
+    save(list) { store.set('lexicon.recent', JSON.stringify(list.slice(0, this.max))); },
+    add(id) {
+      const list = this.ids();
+      if (!this.on() || list[0] === id) return false;
+      this.save([id, ...list.filter((n) => n !== id)]);
+      return true;
+    },
+    clear() { store.remove('lexicon.recent'); },
+  };
+
   let toastTimer = null;
   function toast(text) {
     const box = $('#toast');
@@ -144,8 +164,10 @@
     if (r.name === 'search') searchBox.value = r.q;
     else if (document.activeElement !== searchBox) searchBox.value = '';
     state.view = r;
-    if (state.renderedKey === viewKey(r)) { markTree(); return; } // came back from a document: keep scroll position
-    await render(r);
+    const shelfChanged = state.viewedChanged && r.name === 'browse' && r.path === '';
+    state.viewedChanged = false;
+    if (state.renderedKey === viewKey(r) && !shelfChanged) { markTree(); return; } // came back from a document: keep scroll position
+    await render(r, { keepScroll: shelfChanged });
   }
 
   async function render(view, { keepScroll = false } = {}) {
@@ -220,6 +242,37 @@
     return el('nav', { class: 'crumbs', 'aria-label': 'Breadcrumb' }, nodes);
   }
 
+  // A row of the documents opened lately, scrolling sideways. On a computer the arrows do the scrolling.
+  async function recentlyViewed() {
+    const ids = viewed.ids();
+    if (!viewed.on() || !ids.length) return null;
+    let docs;
+    try { docs = (await api(`/api/documents?ids=${ids.join(',')}`)).documents; } catch { return null; }
+    if (docs.length !== ids.length) viewed.save(docs.map((d) => d.id)); // forget documents that were removed
+    docs = docs.slice(0, 12);
+    if (!docs.length) return null;
+
+    const row = el('div', { class: 'shelf-row' }, docs.map(docCard));
+    const prev = el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Scroll left', html: CHEVRONS.prev });
+    const next = el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Scroll right', html: CHEVRONS.next });
+    const nav = el('div', { class: 'shelf-nav' }, prev, next);
+    const slow = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const by = (dir) => row.scrollBy({ left: dir * row.clientWidth * 0.85, behavior: slow ? 'auto' : 'smooth' });
+    prev.addEventListener('click', () => by(-1));
+    next.addEventListener('click', () => by(1));
+    const update = () => {
+      nav.hidden = row.scrollWidth <= row.clientWidth + 1;
+      prev.disabled = row.scrollLeft <= 1;
+      next.disabled = row.scrollLeft + row.clientWidth >= row.scrollWidth - 1;
+    };
+    row.addEventListener('scroll', update, { passive: true });
+    if (window.ResizeObserver) new ResizeObserver(update).observe(row); else requestAnimationFrame(update);
+
+    return el('section', { class: 'shelf', 'aria-label': 'Recently viewed' },
+      el('div', { class: 'shelf-head' }, el('h2', null, 'Recently viewed'), nav),
+      row);
+  }
+
   async function buildBrowse({ path }) {
     state.lastFolder = path;
     const data = await api(`/api/browse?path=${enc(path)}&sort=${state.sort}&order=${state.order}`);
@@ -256,6 +309,11 @@
     if (data.total === 0) {
       page.append(emptyLibrary(atRoot));
       return page;
+    }
+
+    if (atRoot) {
+      const shelf = await recentlyViewed();
+      if (shelf) page.append(shelf);
     }
 
     if (data.folders.length) page.append(el('div', { class: 'folders' }, data.folders.map(folderTile)));
@@ -333,6 +391,17 @@
     return el('dl', { class: 'about' }, facts.flatMap(([k, v]) => [el('dt', null, k), el('dd', null, v)]));
   }
 
+  function clearViewed() {
+    const button = el('button', { class: 'btn', type: 'button', disabled: viewed.ids().length === 0 }, 'Clear');
+    button.addEventListener('click', () => {
+      viewed.clear();
+      button.disabled = true;
+      state.viewedChanged = true;
+      toast('Cleared');
+    });
+    return button;
+  }
+
   async function buildSettings() {
     const st = await api('/api/status');
     state.status = st;
@@ -354,7 +423,9 @@
             (on) => remember('details', on ? 'yes' : 'no'))),
         row('File type', 'Label each document PDF, DOCX, PNG and so on.',
           toggle('Show file type', store.get('lexicon.filetype', 'yes') !== 'no',
-            (on) => remember('filetype', on ? 'yes' : 'no')))),
+            (on) => remember('filetype', on ? 'yes' : 'no'))),
+        row('Recently viewed', 'Remember the documents you open and show them at the top of the index.',
+          toggle('Show recently viewed', viewed.on(), (on) => remember('history', on ? 'yes' : 'no')))),
 
       panel('Search',
         row('Open previews automatically', 'Show the matching text in every search result, without pressing See.',
@@ -374,12 +445,13 @@
           el('a', { href: 'https://github.com/thornygravy/lexicon#configuration', target: '_blank', rel: 'noopener' }, 'What each option does'))),
 
       panel('This device',
+        row('Clear recently viewed', 'Forget which documents you opened on this device. Nothing is deleted.', clearViewed()),
         row('Reset settings', 'Go back to the defaults on this device. Your files and index aren’t touched.',
           el('button', {
             class: 'btn',
             type: 'button',
             onclick: () => {
-              ['theme', 'density', 'details', 'filetype', 'expandResults', 'viewer', 'sort', 'order'].forEach((k) => store.remove(`lexicon.${k}`));
+              ['theme', 'density', 'details', 'filetype', 'expandResults', 'viewer', 'history', 'sort', 'order'].forEach((k) => store.remove(`lexicon.${k}`));
               state.sort = 'name';
               state.order = 'asc';
               applyPrefs();
@@ -664,7 +736,7 @@
     const total = sizes.length;
     if (!total) { body.replaceChildren(el('div', { class: 'viewer-msg' }, 'This file has no pages to show.')); return; }
 
-    const reader = el('div', { class: 'reader' });
+    const reader = el('div', { class: total === 1 ? 'reader is-single' : 'reader' });
     const pages = sizes.map((_, i) => el('div', { class: 'rpage' }, el('span', { class: 'rnum', 'aria-hidden': 'true' }, i + 1)));
     reader.append(...pages);
 
@@ -819,6 +891,7 @@
     } else {
       const original = `/api/documents/${doc.id}/file`;
       const pdf = doc.kind === 'pdf' ? original : `/api/documents/${doc.id}/pdf`; // what a PDF viewer can open
+      if (doc.status !== 'error' && viewed.add(doc.id)) state.viewedChanged = true;
       $('#viewerName').textContent = doc.title;
       $('#viewerPath').textContent = `${doc.folder || 'Index'}, ${plural(doc.pages, 'page')}`;
       // New tab: a picture opens as the picture, everything else as a PDF the browser can show. Download: the original.
