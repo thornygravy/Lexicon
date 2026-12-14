@@ -96,6 +96,7 @@
     if (theme === 'dark' || theme === 'light') root.dataset.theme = theme; else delete root.dataset.theme;
     if (store.get('lexicon.density', 'comfortable') === 'compact') root.dataset.density = 'compact'; else delete root.dataset.density;
     if (store.get('lexicon.details', 'yes') === 'no') root.dataset.details = 'off'; else delete root.dataset.details;
+    if (store.get('lexicon.filetype', 'yes') === 'no') root.dataset.filetype = 'off'; else delete root.dataset.filetype;
     state.expandResults = store.get('lexicon.expandResults', 'no') === 'yes';
   }
   applyPrefs();
@@ -188,9 +189,8 @@
     return img;
   }
 
-  const typeTag = (doc) => (doc.kind && doc.kind !== 'pdf'
-    ? el('span', { class: 'tag' }, doc.filename.split('.').pop().toUpperCase())
-    : null);
+  // PDF, DOCX, PNG...: a small label for what kind of file it is. Settings can hide it.
+  const typeTag = (doc) => el('span', { class: 'tag' }, doc.filename.split('.').pop().toUpperCase());
 
   function docCard(doc) {
     let note = null;
@@ -351,7 +351,10 @@
             (value) => remember('density', value))),
         row('Details under each document', 'Show the page count and file size.',
           toggle('Show details under each document', store.get('lexicon.details', 'yes') !== 'no',
-            (on) => remember('details', on ? 'yes' : 'no')))),
+            (on) => remember('details', on ? 'yes' : 'no'))),
+        row('File type', 'Label each document PDF, DOCX, PNG and so on.',
+          toggle('Show file type', store.get('lexicon.filetype', 'yes') !== 'no',
+            (on) => remember('filetype', on ? 'yes' : 'no')))),
 
       panel('Search',
         row('Open previews automatically', 'Show the matching text in every search result, without pressing See.',
@@ -376,7 +379,7 @@
             class: 'btn',
             type: 'button',
             onclick: () => {
-              ['theme', 'density', 'details', 'expandResults', 'viewer', 'sort', 'order'].forEach((k) => store.remove(`lexicon.${k}`));
+              ['theme', 'density', 'details', 'filetype', 'expandResults', 'viewer', 'sort', 'order'].forEach((k) => store.remove(`lexicon.${k}`));
               state.sort = 'name';
               state.order = 'asc';
               applyPrefs();

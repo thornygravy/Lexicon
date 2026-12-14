@@ -32,7 +32,7 @@
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png">
         <img src="docs/screenshots/settings-light.png" alt="The settings page">
       </picture>
-      <br><sub>Settings: theme, card size, search previews and the document viewer</sub>
+      <br><sub>Settings: theme, card size, card details, file type labels, search previews and the document viewer</sub>
     </td>
   </tr>
 </table>
@@ -78,7 +78,7 @@ Your index lives in `/config`, so an update keeps it. Besides `latest`, there ar
 - **Search inside every document.** Results are a compact list; press See on one to read a highlighted excerpt and jump to every page in that document that matches. Search also matches file names, ignores accents, and understands word endings (`noodle` finds `noodles`). Put words in "quotes" to match a phrase.
 - **OCR for scans.** Pages without a text layer, and pictures of text, are read with Tesseract. Each page is saved as it finishes, so you can search a 400-page scan before it's done.
 - **Thumbnails, recently added, sort by name, date, size or page count.**
-- **Settings** (the cog in the sidebar): light, dark or system theme, card size, whether documents show their page count and size, whether search previews open by themselves, and which viewer to use. They're saved in your browser, so each device keeps its own and Lexicon stores nothing extra.
+- **Settings** (the cog in the sidebar): light, dark or system theme, card size, whether documents show their page count and size, whether each one carries a small file-type label (PDF, DOCX, PNG and so on), whether search previews open by themselves, and which viewer to use. They're saved in your browser, so each device keeps its own and Lexicon stores nothing extra.
 - **Works on a phone.** The sidebar becomes a drawer, and documents open in Lexicon's own page reader: every page is as wide as the screen, you scroll through them, and a small page box at the bottom jumps to any page. Search words are highlighted on the page. (Phone browsers can't be relied on to scroll and zoom a PDF shown inside a page, which is why the reader exists. On a computer, Lexicon uses your browser's own viewer. You can change that in Settings.)
 
 <p align="center">

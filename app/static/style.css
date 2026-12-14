@@ -589,9 +589,11 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-/* Card size and details, from Settings */
+/* Card size, details and file type, from Settings */
 :root[data-density="compact"] .grid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 22px 16px; }
-:root[data-details="off"] .card-meta { display: none; }
+:root[data-details="off"] .card-meta > :not(.tag) { display: none; } /* the file type has its own switch */
+:root[data-filetype="off"] .tag { display: none; }
+:root[data-details="off"][data-filetype="off"] .card-meta { display: none; }
 
 /* ---------- small screens ---------- */
 
