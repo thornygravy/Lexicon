@@ -229,17 +229,18 @@ mark {
 
 /* ---------- folder tree ---------- */
 
-.tree { flex: 1; overflow: auto; padding: 12px 10px; }
-.tree ul { list-style: none; margin: 0; padding: 0 0 0 16px; }
+.tree { flex: 1; overflow: auto; padding: 10px 6px; }
+.tree ul { list-style: none; margin: 0; padding: 0 0 0 12px; }
 .tree li { margin: 2px 0; }
 .tree > ul { padding-left: 0; }
+.tree > ul > li > ul { padding-left: 0; } /* the folders sit level with Index, so only folders inside folders are indented */
 
 .tree-row { display: flex; align-items: center; border-radius: 10px; }
 .tree-row:hover { background: var(--raise); }
 .tree-row.is-current { background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); }
 .tree-row.is-current .tree-name { font-weight: 600; }
 
-.chev, .chev-gap { flex: none; width: 32px; height: 42px; }
+.chev, .chev-gap { flex: none; width: 26px; height: 42px; }
 .chev {
   display: grid;
   place-items: center;
@@ -259,7 +260,7 @@ mark {
   justify-content: space-between;
   gap: 10px;
   min-height: 42px; /* big enough for a thumb, on a computer too */
-  padding: 0 12px 0 2px;
+  padding: 0 10px 0 2px;
   font-size: 15.5px;
 }
 .tree-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -270,7 +271,7 @@ mark {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding: 12px 10px 10px 16px;
+  padding: 12px 10px 10px 12px;
   border-top: 1px solid var(--line);
   font-size: 13px;
   color: var(--muted);
@@ -648,7 +649,7 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
 @media (pointer: coarse) {
   .side-foot .icon-btn { width: 44px; height: 44px; } /* a comfortable tap target */
   .tree-link { min-height: 46px; }
-  .chev, .chev-gap { height: 46px; }
+  .chev, .chev-gap { width: 30px; height: 46px; } /* a thumb needs a little more room than a mouse */
 }
 
 @media (hover: none) {
