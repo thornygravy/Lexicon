@@ -170,8 +170,8 @@
     if (err.status === 404) {
       return el('div', { class: 'empty' },
         el('h1', null, 'That folder is gone'),
-        el('p', null, 'It may have been moved or deleted. Pick another folder from the list, or go back to the whole library.'),
-        el('a', { class: 'btn', href: '#/' }, 'Open the library'));
+        el('p', null, 'It may have been moved or deleted. Pick another folder from the list, or go back to the index.'),
+        el('a', { class: 'btn', href: '#/' }, 'Open the index'));
     }
     return el('div', { class: 'empty' },
       el('h1', null, 'Lexicon can’t reach the server'),
@@ -212,7 +212,7 @@
   }
 
   function breadcrumbs(crumbs) {
-    const nodes = [el('a', { href: '#/' }, 'Library')];
+    const nodes = [el('a', { href: '#/' }, 'Index')];
     for (const crumb of crumbs) {
       nodes.push(el('span', { class: 'sep', 'aria-hidden': 'true' }, '/'));
       nodes.push(el('a', { href: hashes.browse(crumb.path) }, crumb.name));
@@ -226,7 +226,7 @@
     const atRoot = path === '';
     const page = el('div', { class: 'page' });
 
-    const title = atRoot ? 'Library' : data.breadcrumbs[data.breadcrumbs.length - 1].name;
+    const title = atRoot ? 'Index' : data.breadcrumbs[data.breadcrumbs.length - 1].name;
     const tools = el('div', { class: 'tools' });
     if (data.documents.length > 1) {
       const select = el('select', { class: 'select', 'aria-label': 'Sort by' },
@@ -270,7 +270,7 @@
     }
 
     if (data.documents.length) {
-      if (data.folders.length || showedRecent) page.append(el('h2', null, atRoot ? 'Documents in the library folder' : 'Documents in this folder'));
+      if (data.folders.length || showedRecent) page.append(el('h2', null, atRoot ? 'Documents at the top level' : 'Documents in this folder'));
       page.append(el('div', { class: 'grid' }, data.documents.map(docCard)));
     }
     return page;
@@ -283,7 +283,7 @@
     const interval = state.status && state.status.scan_interval;
     const every = interval ? `Lexicon checks for new files every ${interval >= 120 ? `${Math.round(interval / 60)} minutes` : `${interval} seconds`}, or you can` : 'You can';
     return el('div', { class: 'empty' },
-      el('h1', null, 'Your library is empty'),
+      el('h1', null, 'Your index is empty'),
       el('p', null, 'Put PDFs, Word files, images or text files in the folder you mounted at ', el('code', null, '/pdfs'), '. Subfolders become folders here.'),
       el('p', null, `${every} look for them now.`),
       el('button', { class: 'btn', type: 'button', onclick: rescan }, 'Look for files'));
@@ -363,7 +363,7 @@
           segmented('Document viewer', [['auto', 'Automatic'], ['native', 'Browser’s own'], ['reader', 'Lexicon’s reader']], store.get('lexicon.viewer', 'auto'),
             (value) => remember('viewer', value)))),
 
-      panel('Library',
+      panel('Index',
         libraryFacts(st),
         row('Rescan now', 'Look for new, changed and removed files. Lexicon also checks on its own.',
           el('button', { class: 'btn', type: 'button', onclick: () => { rescan(); toast('Looking for changes'); } }, 'Rescan')),
@@ -443,7 +443,7 @@
     const pagesHit = doc.matches || 1;
 
     const meta = el('div', { class: 'result-meta' },
-      el('span', null, doc.folder || 'Library'),
+      el('span', null, doc.folder || 'Index'),
       typeTag(doc),
       el('span', { class: 'hits' }, hasText ? (pagesHit === 1 ? '1 page matches' : `${pagesHit.toLocaleString()} pages match`) : 'File name matches'));
 
@@ -551,7 +551,7 @@
 
   function renderTree() {
     if (!state.tree) return;
-    const root = { name: 'Library', path: '', count: state.tree.total, children: state.tree.folders };
+    const root = { name: 'Index', path: '', count: state.tree.total, children: state.tree.folders };
     $('#tree').replaceChildren(el('ul', null, treeItem(root, true)));
     markTree();
   }
@@ -812,12 +812,12 @@
     if (!doc) {
       $('#viewerName').textContent = 'Document not found';
       $('#viewerPath').textContent = '';
-      body.replaceChildren(el('div', { class: 'viewer-msg' }, 'This document is no longer in the library. Close this and rescan to refresh the list.'));
+      body.replaceChildren(el('div', { class: 'viewer-msg' }, 'This document is no longer in the index. Close this and rescan to refresh the list.'));
     } else {
       const original = `/api/documents/${doc.id}/file`;
       const pdf = doc.kind === 'pdf' ? original : `/api/documents/${doc.id}/pdf`; // what a PDF viewer can open
       $('#viewerName').textContent = doc.title;
-      $('#viewerPath').textContent = `${doc.folder || 'Library'}, ${plural(doc.pages, 'page')}`;
+      $('#viewerPath').textContent = `${doc.folder || 'Index'}, ${plural(doc.pages, 'page')}`;
       // New tab: a picture opens as the picture, everything else as a PDF the browser can show. Download: the original.
       $('#viewerOpen').href = doc.kind === 'image' ? original : `${pdf}#page=${page}`;
       $('#viewerDownload').href = `${original}?download=true`;
