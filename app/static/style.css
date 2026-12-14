@@ -109,7 +109,7 @@ mark {
 .brand {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 21px;
   width: 220px;
   flex: none;
 }
@@ -134,8 +134,8 @@ mark {
   mask-image: url(/static/logo-mark.png);
 }
 .brand-word {
-  width: 100px;
-  height: 13px;
+  width: 120px;
+  height: 15.6px; /* the lettering's own shape, 554 x 72 */
   -webkit-mask-image: url(/static/logo-word.png);
   mask-image: url(/static/logo-word.png);
 }
