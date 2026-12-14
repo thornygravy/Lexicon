@@ -186,7 +186,26 @@ mark {
   border-radius: 5px;
   pointer-events: none;
 }
-.search input:focus ~ kbd { display: none; }
+.search input:focus ~ kbd, .search input:not(:placeholder-shown) ~ kbd { display: none; }
+
+/* The X appears once there is something to clear. */
+.search-clear {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 50%;
+}
+.search input:not(:placeholder-shown) ~ .search-clear { display: grid; }
+.search-clear:hover { color: var(--text); background: var(--raise); }
+@media (pointer: coarse) { .search-clear { top: 3px; right: 3px; width: 36px; height: 36px; } }
 
 .sidebar {
   grid-area: side;
@@ -338,7 +357,8 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 32px 22px; }
 
 /* Recently viewed: one row of cards, as wide as the ones in the grid below, scrolling sideways. */
-.shelf { --shelf-card: 164px; --shelf-gap: 22px; margin-bottom: 8px; }
+.shelf { --shelf-card: 164px; --shelf-gap: 22px; }
+.folders + .shelf { margin-top: 40px; }
 :root[data-density="compact"] .shelf { --shelf-card: 128px; --shelf-gap: 16px; }
 .shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 14px; }
 .shelf-head h2 { margin: 0; }
@@ -434,6 +454,7 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
 .result-meta span { overflow-wrap: anywhere; }
 .result-meta .hits { color: var(--faint); }
 
+.see { min-width: 76px; justify-content: center; } /* View and Hide take the same room, so the button doesn't twitch */
 .see svg { transition: transform .12s ease; }
 .see[aria-expanded="true"] svg { transform: rotate(180deg); }
 
@@ -632,7 +653,6 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
 
 @media (hover: none) {
   .search kbd { display: none; }
-  .search input { padding-right: 14px; } /* no "/" hint on touch screens, so no room to reserve for it */
 }
 
 @media (max-width: 860px) {

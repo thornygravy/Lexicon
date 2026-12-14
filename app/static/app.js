@@ -311,12 +311,12 @@
       return page;
     }
 
+    if (data.folders.length) page.append(el('div', { class: 'folders' }, data.folders.map(folderTile)));
+
     if (atRoot) {
       const shelf = await recentlyViewed();
       if (shelf) page.append(shelf);
     }
-
-    if (data.folders.length) page.append(el('div', { class: 'folders' }, data.folders.map(folderTile)));
 
     let showedRecent = false;
     if (atRoot && data.total >= 6) {
@@ -428,7 +428,7 @@
           toggle('Show recently viewed', viewed.on(), (on) => remember('history', on ? 'yes' : 'no')))),
 
       panel('Search',
-        row('Open previews automatically', 'Show the matching text in every search result, without pressing See.',
+        row('Open previews automatically', 'Show the matching text in every search result, without pressing View.',
           toggle('Open previews automatically', state.expandResults,
             (on) => remember('expandResults', on ? 'yes' : 'no')))),
 
@@ -550,14 +550,14 @@
       detail.append(more);
     }
 
-    const label = el('span', null, state.expandResults ? 'Hide' : 'See');
+    const label = el('span', null, state.expandResults ? 'Hide' : 'View');
     const see = el('button', {
       class: 'btn btn-small see', type: 'button', 'aria-expanded': String(state.expandResults), 'aria-controls': detail.id,
     }, label, el('span', { html: ICONS.chevronDown }));
     see.addEventListener('click', () => {
       const open = detail.hidden;
       detail.hidden = !open;
-      label.textContent = open ? 'Hide' : 'See';
+      label.textContent = open ? 'Hide' : 'View';
       see.setAttribute('aria-expanded', String(open));
     });
 
@@ -583,6 +583,14 @@
       location.hash = target;
     }
   }
+
+  // The X in the search box: empty it, leave the results and go back to the folder you were in.
+  $('#searchClear').addEventListener('click', () => {
+    clearTimeout(searchTimer);
+    searchBox.value = '';
+    goSearch('');
+    searchBox.focus();
+  });
 
   searchBox.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => goSearch(searchBox.value), 260); });
   $('#searchForm').addEventListener('submit', (e) => { e.preventDefault(); clearTimeout(searchTimer); goSearch(searchBox.value); searchBox.blur(); });
