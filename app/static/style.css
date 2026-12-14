@@ -605,10 +605,11 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
 @media (max-width: 860px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "main"; }
   .topbar .menu-btn { display: grid; }
-  /* Menu and logo stay in view. The search box takes the rest of the row, and on a very narrow
+  /* Logo and menu button stay in view, logo first. The search box takes the rest of the row, and on a very narrow
      screen (it needs about 150px) it drops to a row of its own instead of getting squeezed. */
   .topbar { flex-wrap: wrap; padding: 8px 12px; gap: 8px 10px; }
-  .brand { width: auto; gap: 9px; margin-right: 14px; } /* breathing room before the search box */
+  .brand { width: auto; gap: 9px; }
+  .menu-btn { margin-right: 10px; } /* breathing room before the search box */
   .brand-mark { width: 21px; height: 26px; }
   .brand-word { display: none; } /* just the mark on a phone; the name is still the link's label */
   .search { flex: 1 1 150px; min-width: 150px; max-width: none; }
