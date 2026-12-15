@@ -42,7 +42,7 @@
       <br><sub>Settings: theme, card size, card details, file type labels, search previews and the document viewer</sub>
     </td>
   </tr>
-</table>
+</table><br>
 
 ## Features
 
@@ -53,6 +53,7 @@
 - **Thumbnails, recently viewed and recently added, sort by name, date, size or page count.** Recently viewed is a row on the index, under the folders, with the documents you opened last. It's kept in your browser, and you can turn it off or clear it in Settings.
 - **Settings** (the cog in the sidebar): light, dark or system theme, card size, whether documents show their page count and size, whether each one carries a small file-type label (PDF, DOCX, PNG and so on), whether recently viewed documents are remembered, whether search previews open by themselves, and which viewer to use. They're saved in your browser, so each device keeps its own and Lexicon stores nothing extra.
 - **Works on a phone.** The sidebar becomes a drawer, and documents open in Lexicon's own page reader: every page is as wide as the screen, you scroll through them, and a small page box at the bottom jumps to any page. Search words are highlighted on the page. (Phone browsers can't be relied on to scroll and zoom a PDF shown inside a page, which is why the reader exists. On a computer, Lexicon uses your browser's own viewer. You can change that in Settings.)
+<br>
 
 ## Docker Compose
 
