@@ -138,40 +138,51 @@ save(fit(tint(MARK, WHITE), height=256), "app/static/logo-mark.png")
 save(fit(tint(WORD, WHITE), height=72), "app/static/logo-word.png")
 
 # Social preview: 1280x640 is what GitHub recommends. Same arrangement as the README header (mark over wordmark),
-# at the same proportions: mark 100 : wordmark picture 56, so the lettering is about 35% of the mark's height.
-TAGLINE = "Browse your documents. Search inside every page."
-TAGLINE_RGB = (139, 149, 176)   # --muted in the dark theme
-FONTS = [
-    "/usr/share/fonts/opentype/inter/Inter-Regular.otf",
-    "/usr/share/fonts/truetype/inter/Inter-Regular.ttf",
-    "/Library/Fonts/Inter-Regular.otf",
-    "C:/Windows/Fonts/segoeui.ttf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+# then a two-line tagline.
+TAGLINE = [
+    # text, size, color, font weight
+    ("Selfhosted Digital Manuals Library.", 36, (228, 233, 245), "Medium"),                              # --text
+    ("That drawer full of manuals, but searchable. Helping you RTFM quick.", 27, (151, 162, 188), "Regular"),  # --muted
+]
+FONT_DIRS = [
+    "/usr/share/fonts/opentype/inter", "/usr/share/fonts/truetype/inter",   # Linux
+    "/Library/Fonts", "~/Library/Fonts",                                    # macOS
+    "C:/Windows/Fonts",                                                     # Windows
 ]
 
 
-def tagline_font(size: int):
-    for path in FONTS:
-        if Path(path).exists():
-            return ImageFont.truetype(path, size)
+def tagline_font(size: int, weight: str):
+    """Inter if it is installed, since that is the web UI's look; otherwise any common sans, otherwise none."""
+    for folder in FONT_DIRS:
+        for name in (f"Inter-{weight}.otf", f"Inter-{weight}.ttf", "segoeui.ttf"):
+            path = Path(folder).expanduser() / name
+            if path.exists():
+                return ImageFont.truetype(str(path), size)
     return None
 
 
+MARK_HEIGHT = 200        # the mark's height on the card
+GAP_MARK_WORD = 84       # room between the mark and the lettering
+GAP_WORD_TAGLINE = 58
+GAP_TAGLINE_LINES = 16
+
 card = Image.new("RGBA", (1280, 640), TILE_BG + (255,))
-mark = fit(tint(MARK, WHITE), height=250)
-word = fit(tint(WORD, WHITE), height=round(250 * 0.35))
-font = tagline_font(30)
-gap_mark_word, gap_word_tagline = 52, 54
-tag_h = 30 if font else 0
-total = mark.height + gap_mark_word + word.height + (gap_word_tagline + tag_h if font else 0)
+mark = fit(tint(MARK, WHITE), height=MARK_HEIGHT)
+word = fit(tint(WORD, WHITE), height=88)
+lines = [(text, tagline_font(size, weight), rgb, size) for text, size, rgb, weight in TAGLINE]
+have_fonts = all(f for _, f, _, _ in lines)
+if not have_fonts:
+    print("note: no Inter or similar font found, social preview made without the tagline")
+    lines = []
+tagline_h = sum(size for *_, size in lines) + GAP_TAGLINE_LINES * max(len(lines) - 1, 0)
+total = mark.height + GAP_MARK_WORD + word.height + (GAP_WORD_TAGLINE + tagline_h if lines else 0)
 y = (card.height - total) // 2
 card.alpha_composite(mark, ((card.width - mark.width) // 2, y))
-y += mark.height + gap_mark_word
+y += mark.height + GAP_MARK_WORD
 card.alpha_composite(word, ((card.width - word.width) // 2, y))
-if font:
-    y += word.height + gap_word_tagline
-    d = ImageDraw.Draw(card)
-    d.text((card.width / 2, y), TAGLINE, font=font, fill=TAGLINE_RGB + (255,), anchor="mt")
-else:
-    print("note: no Inter or similar font found, social preview made without the tagline")
+y += word.height + GAP_WORD_TAGLINE
+draw = ImageDraw.Draw(card)
+for text, font, rgb, size in lines:
+    draw.text((card.width / 2, y), text, font=font, fill=rgb + (255,), anchor="mt")
+    y += size + GAP_TAGLINE_LINES
 save(card.convert("RGB"), "docs/social-preview.png")
