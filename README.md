@@ -13,13 +13,11 @@
 </h1>
 
 <div id="toc">
-  <ul style="list-style: none">
     <summary>
       <h2 align="center">Selfhosted Digital Manuals Library.<br>
         That drawer full of manuals, but searchable. Helping you RTFM quick.
       </h2><br>
     </summary>
-  </ul>
 </div>
 
 <p align="center">
