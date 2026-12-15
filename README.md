@@ -13,8 +13,8 @@
 </h1><br>
 
 <p align="center">
-  A self-hosted library for your PDFs, Word files, images and text files. Point it at the folders you already have and get a fast web UI to browse them and search inside every one, including scanned pages.<br>
-  Think Jellyfin, but for documents: your folders stay exactly as they are, and Lexicon builds a searchable library on top.
+  A self-hosted searchable library for all those digital manuals you've collected. Point it at the folders you already have and get a fast web UI to browse and search every one, including scanned pages.<br>
+  Manufacturers often provide you with a PDF, but it has support for JPEG, PNG, DOCX and TXT support for those oddball occasions.
 </p>
 
 <p align="center">
