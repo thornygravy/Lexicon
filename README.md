@@ -50,9 +50,10 @@
 - **More than PDFs.** Lexicon reads `.pdf`, `.docx` (Word), `.png`, `.jpg` / `.jpeg` and `.txt`. They're for viewing only: nothing is ever edited, and Download gives you the original file back. Word and text files are searchable straight away; pictures are read with OCR.
 - **Search inside every document.** Results are a compact list; press View on one to read a highlighted excerpt and jump to every page in that document that matches. Search also matches file names, ignores accents, and understands word endings (`noodle` finds `noodles`). Put words in "quotes" to match a phrase.
 - **OCR for scans.** Pages without a text layer, and pictures of text, are read with Tesseract. Each page is saved as it finishes, so you can search a 400-page scan before it's done.
+- **Find in a document.** Open a document and use the Find box in the top bar, like Ctrl+F in a browser but one that works on a phone: every match on the pages is boxed, the box says which one you're on (`3/12`), and Enter or the arrows step through them. It matches what you type, ignoring capitals, inside words and across phrases. It also works on scans and pictures of text: Lexicon reads the page you're looking at to place the boxes. On a computer, Ctrl+F lands in the same box.
 - **Thumbnails, recently viewed and recently added, sort by name, date, size or page count.** Recently viewed is a row on the index, under the folders, with the documents you opened last. It's kept in your browser, and you can turn it off or clear it in Settings.
 - **Settings** (the cog in the sidebar): light, dark or system theme, card size, whether documents show their page count and size, whether each one carries a small file-type label (PDF, DOCX, PNG and so on), whether recently viewed documents are remembered, whether search previews open by themselves, and which viewer to use. They're saved in your browser, so each device keeps its own and Lexicon stores nothing extra.
-- **Works on a phone.** The sidebar becomes a drawer, and documents open in Lexicon's own page reader: every page is as wide as the screen, you scroll through them, and a small page box at the bottom jumps to any page. Search words are highlighted on the page. (Phone browsers can't be relied on to scroll and zoom a PDF shown inside a page, which is why the reader exists. On a computer, Lexicon uses your browser's own viewer. You can change that in Settings.)
+- **Works on a phone.** The sidebar becomes a drawer, and documents open in Lexicon's own page reader: every page is as wide as the screen, you scroll through them, and a small page box at the bottom jumps to any page. Search words are highlighted on the page, and the Find box sits under the title. (Phone browsers can't be relied on to scroll and zoom a PDF shown inside a page, which is why the reader exists. On a computer, Lexicon uses your browser's own viewer. You can change that in Settings.)
 <br>
 
 ## Docker Compose
@@ -98,7 +99,7 @@ Your index lives in `/config`, so an update keeps it. Besides `latest`, there ar
 
 ## How it works
 
-- **Your files are never modified.** The library is only read, so you can mount it with `:ro`. OCR text, the search index, thumbnails and the PDF copies described next all live in `/config`.
+- **Your files are never modified.** The library is only read, so you can mount it with `:ro`. OCR text, the search index, thumbnails, the word positions Find uses on scanned pages and the PDF copies described next all live in `/config`.
 - **Word files, pictures and text files are turned into a PDF copy for viewing.** Each is converted once and kept in `/config/converted`, then rebuilt automatically if the original changes and removed if the original goes away. Search, OCR, thumbnails and the page reader all work from that copy.
 - **`/config` is disposable.** Delete it and Lexicon rebuilds everything from your files. Back it up if you'd rather not wait for OCR again.
 - **Scanning is a periodic check, not a file watcher,** so it works on NFS and SMB shares. Press **Rescan** in the sidebar to check immediately.
@@ -166,6 +167,8 @@ The API is documented at `/docs` while the app is running.
 - **Word files are re-flowed, not reproduced.** Lexicon lays the text out again on small pages meant for reading: headings, bold and italic, lists, tables and pictures come through, but headers and footers, text boxes, comments, tracked changes and the exact page layout don't. Password-protected files and the old `.doc` format can't be read. Download gives you the original. Word files over 64 MB and text files over 8 MB are skipped.
 - **Not supported yet:** OpenDocument (`.odt`), WordPad's `.rtf`, `.doc`, other image types (`.gif`, `.webp`, `.tiff`) and everything else that isn't listed above. They're ignored, not changed.
 - On a computer, opening a PDF uses your browser's built-in viewer. Page jumps work everywhere; highlighting the search term inside that viewer depends on the browser. Lexicon's own reader always highlights.
+- The Find box belongs to Lexicon's own reader. In your browser's built-in viewer on a computer, use that viewer's own Ctrl+F, or switch the viewer to Lexicon's reader in Settings.
+- On a scanned page, Find's count comes from the OCR text, and the boxes appear a moment after you reach the page (Tesseract reads it once, then it's remembered). If OCR misread a word, Find can't find it.
 - A single document is OCR'd by one worker. Several large scanned books run in parallel, but one huge book does not split across workers.
 - Search is word-based with English stemming. It won't find a word that OCR misread.
 - Encrypted PDFs are listed but can't be indexed.

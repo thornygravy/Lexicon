@@ -194,6 +194,58 @@ def test_scanned_pdf_becomes_searchable_through_ocr(client):
     assert doc["status"] == "ready" and doc["ocr_done"] == doc["ocr_total"] == 1
 
 
+def _doc_id(client, query: str) -> int:
+    return client.get("/api/search", params={"q": query}).json()["results"][0]["id"]
+
+
+def test_find_lists_each_page_with_boxes_for_text_pages(client):
+    doc_id = _doc_id(client, "lasagna")
+    found = client.get(f"/api/documents/{doc_id}/find", params={"q": "LAYER"}).json()  # capitals don't matter, and it matches inside words
+    assert found["total"] == 2 and not found["truncated"]
+    assert [(p["page"], p["count"]) for p in found["pages"]] == [(1, 1), (2, 1)]
+    for page in found["pages"]:
+        (x0, y0, x1, y1), = page["rects"]
+        assert 0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1
+
+
+def test_find_matches_what_was_typed_not_word_stems(client):
+    doc_id = _doc_id(client, "lasagna")
+    assert client.get(f"/api/documents/{doc_id}/find", params={"q": "noodle"}).json()["total"] == 1  # inside "noodles"
+    assert client.get(f"/api/documents/{doc_id}/find", params={"q": "noodles layer"}).json()["total"] == 0  # not a phrase on the page
+    phrase = client.get(f"/api/documents/{doc_id}/find", params={"q": "  the   NOODLES. "}).json()
+    assert phrase["q"] == "the NOODLES." and phrase["total"] == 1
+
+
+@pytest.mark.parametrize("q", ["", "   ", "zzzz-not-here", '"', "%", "a:b", "'; DROP TABLE pages;--"])
+def test_find_with_nothing_or_nonsense_finds_nothing(client, q):
+    doc_id = _doc_id(client, "lasagna")
+    response = client.get(f"/api/documents/{doc_id}/find", params={"q": q})
+    assert response.status_code == 200
+    assert response.json()["total"] == 0 and response.json()["pages"] == []
+
+
+def test_find_one_page_gives_the_same_boxes(client):
+    doc_id = _doc_id(client, "lasagna")
+    whole = client.get(f"/api/documents/{doc_id}/find", params={"q": "ricotta"}).json()["pages"][0]
+    one = client.get(f"/api/documents/{doc_id}/pages/{whole['page']}/find", params={"q": "ricotta"}).json()
+    assert one["rects"] == whole["rects"]
+    assert client.get(f"/api/documents/{doc_id}/pages/9/find", params={"q": "ricotta"}).status_code == 404
+    assert client.get("/api/documents/99999/find", params={"q": "x"}).status_code == 404
+
+
+@pytest.mark.skipif(not HAS_TESSERACT, reason="tesseract is not installed")
+def test_find_on_a_scanned_page_places_boxes_from_ocr(client):
+    doc_id = _doc_id(client, "widget shipment")
+    found = client.get(f"/api/documents/{doc_id}/find", params={"q": "Widget"}).json()
+    assert found["total"] == 1 and found["pages"][0]["page"] == 1
+    assert found["pages"][0]["rects"] is None  # scans have no text layer; the boxes come per page
+    one = client.get(f"/api/documents/{doc_id}/pages/1/find", params={"q": "Widget"}).json()
+    (x0, y0, x1, y1), = one["rects"]
+    assert 0.05 < x0 < x1 < 0.95 and 0.05 < y0 < y1 < 0.5  # the line of text is near the top of the page
+    again = client.get(f"/api/documents/{doc_id}/pages/1/find", params={"q": "shipment manifest"}).json()
+    assert len(again["rects"]) == 1 and again["rects"][0][0] > x1 - 0.02  # a phrase on one line is one box, further along
+
+
 def test_serving_pdf_files_with_range_requests(client):
     doc_id = client.get("/api/search", params={"q": "acme"}).json()["results"][0]["id"]
     full = client.get(f"/api/documents/{doc_id}/file")

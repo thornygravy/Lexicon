@@ -14,6 +14,7 @@ Work happens in two phases so a big library shows up quickly:
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import queue
@@ -27,6 +28,7 @@ import pymupdf
 from . import formats
 from .config import Settings
 from .db import Database
+from .find import parse_tsv
 from .formats import FITZ_LOCK, ConversionError
 
 log = logging.getLogger("lexicon.indexer")
@@ -77,6 +79,10 @@ class Indexer:
         self._pending: set[tuple[str, int]] = set()
         self._pending_lock = threading.Lock()
         self._threads: list[threading.Thread] = []
+        # Find on a scanned page reads that page on demand; two at a time keeps the OCR workers' CPU for themselves.
+        self._words_slots = threading.BoundedSemaphore(2)
+        self._words_locks: dict[str, threading.Lock] = {}
+        self._words_locks_lock = threading.Lock()
 
     # ------------------------------------------------------------------ lifecycle
 
@@ -503,10 +509,57 @@ class Indexer:
             log.warning("Could not render page %d for OCR: %s", index + 1, exc)
             return None
 
-    def _tesseract(self, png: bytes) -> str:
+    def words_on_page(self, pdf, number: int, key: str) -> dict | None:
+        """Every word Tesseract reads on one page and where it is, for Find on scanned pages.
+
+        Worked out the first time a page is asked for and kept in the config folder (the library is never
+        written to). `key` says which version of which file this is, so a changed file starts fresh.
+        """
+        if not self.ocr_enabled:
+            return None
+        safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in f"{key}-{self.ocr_langs}")
+        cache = self.s.config / "ocr-words" / f"{safe}-{number}.json"
+        try:
+            return json.loads(cache.read_text("utf-8"))
+        except (OSError, ValueError):
+            pass
+        with self._words_locks_lock:
+            lock = self._words_locks.setdefault(str(cache), threading.Lock())
+        try:
+            with lock:  # two people looking at the same page share one read
+                try:
+                    return json.loads(cache.read_text("utf-8"))
+                except (OSError, ValueError):
+                    pass
+                with self._words_slots:
+                    with FITZ_LOCK:
+                        doc = pymupdf.open(pdf)
+                    try:
+                        png = self._render_png(doc, number - 1)
+                    finally:
+                        with FITZ_LOCK:
+                            doc.close()
+                    if not png:
+                        return None
+                    read = parse_tsv(self._tesseract(png, "tsv"))
+                if read is None:
+                    return None
+                try:
+                    cache.parent.mkdir(parents=True, exist_ok=True)
+                    tmp = cache.with_suffix(".tmp")
+                    tmp.write_text(json.dumps(read, separators=(",", ":")), "utf-8")
+                    tmp.replace(cache)
+                except OSError as exc:
+                    log.warning("Could not keep the word positions for page %d: %s", number, exc)
+                return read
+        finally:
+            with self._words_locks_lock:
+                self._words_locks.pop(str(cache), None)
+
+    def _tesseract(self, png: bytes, output: str = "") -> str:
         try:
             proc = subprocess.run(
-                ["tesseract", "stdin", "stdout", "-l", self.ocr_langs],
+                ["tesseract", "stdin", "stdout", "-l", self.ocr_langs, *([output] if output else [])],
                 input=png,
                 capture_output=True,
                 timeout=300,

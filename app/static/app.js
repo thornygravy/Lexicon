@@ -733,6 +733,7 @@
     clearTimeout(r.saveTimer);
     r.body.removeEventListener('scroll', r.onScroll);
     window.removeEventListener('resize', r.onResize);
+    if (r.find) r.find.destroy();
     r.pill.remove();
     r.body.classList.remove('is-reader');
   }
@@ -774,9 +775,12 @@
       tops = pages.map((node) => node.getBoundingClientRect().top - origin);
     }
 
+    let finder = null;
+
     function load(node) {
-      if (node.querySelector('img')) return;
       const n = Number(node.dataset.n);
+      if (finder) finder.near(n); // a scanned page's find boxes are only worked out for pages that are about to be seen
+      if (node.querySelector('img')) return;
       const img = el('img', { alt: `Page ${n}`, decoding: 'async', draggable: 'false' });
       img.addEventListener('load', () => node.classList.add('is-loaded'));
       img.addEventListener('error', () => {
@@ -874,6 +878,238 @@
     const first = Math.max(1, Math.min(total, startPage || 1));
     show(first);
     body.scrollTop = Math.max(0, tops[first - 1] - 6);
+    finder = setupFind({ doc, body, pages, tops: () => tops, current: () => current });
+    state.reader.find = finder;
+  }
+
+  // ---------------------------------------------------------------- find in a document
+
+  // Find works like a browser's: type a word or phrase and every match on the pages is boxed, Enter (or the
+  // arrows) steps through them, and the box in the bar says which one you are on. Pages with a text layer arrive
+  // with their boxes. A scanned page has none until it is about to be seen, because its boxes come from reading
+  // the picture, so those are asked for one page at a time and the count for them firms up as they arrive.
+  function setupFind({ doc, body, pages, tops, current }) {
+    const form = $('#findForm');
+    const input = $('#findInput');
+    const count = $('#findCount');
+    const prevBtn = $('#findPrev');
+    const nextBtn = $('#findNext');
+    const touch = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+    const squash = (text) => text.split(/\s+/).filter(Boolean).join(' ');
+
+    let q = '';
+    let list = []; // the pages with matches, in order: { page, count, rects: [] | null (not read yet), asked }
+    const byPage = new Map();
+    let at = null; // where we are: { e: an entry of list, k: which match on that page }
+    let truncated = false;
+    let run = 0; // numbers each search, so a late answer to an old one is dropped
+    let abort = null;
+    let timer = 0;
+    let alive = true;
+    const listeners = [];
+    const listen = (target, type, fn, options) => { target.addEventListener(type, fn, options); listeners.push([target, type, fn, options]); };
+
+    const total = () => list.reduce((n, e) => n + e.count, 0);
+
+    form.hidden = false;
+    input.value = '';
+    refresh();
+
+    function position() {
+      let n = 0;
+      for (const e of list) {
+        if (e === at.e) return n + at.k + 1;
+        n += e.count;
+      }
+      return 0;
+    }
+
+    function refresh() {
+      const n = total();
+      if (!q) count.textContent = '';
+      else if (!n) count.textContent = '0/0';
+      else count.textContent = `${at ? position() : 0}/${n.toLocaleString()}${truncated ? '+' : ''}`;
+      prevBtn.disabled = nextBtn.disabled = n < 1;
+    }
+
+    function paint(entry) {
+      const node = pages[entry.page - 1];
+      if (!node) return;
+      const old = $('.hits', node);
+      if (old) old.remove();
+      if (!entry.rects || !entry.rects.length) return;
+      const layer = el('div', { class: 'hits', 'aria-hidden': 'true' });
+      for (const [x0, y0, x1, y1] of entry.rects) {
+        const box = el('div', { class: 'hit' });
+        box.style.cssText = `left:${x0 * 100}%;top:${y0 * 100}%;width:${(x1 - x0) * 100}%;height:${(y1 - y0) * 100}%`;
+        layer.append(box);
+      }
+      node.append(layer);
+      if (at && at.e === entry) mark();
+    }
+
+    function clearBoxes() {
+      $$('.hits', body).forEach((n) => n.remove());
+    }
+
+    function mark() {
+      $$('.hit.is-current', body).forEach((n) => n.classList.remove('is-current'));
+      const layer = at && pages[at.e.page - 1] && $('.hits', pages[at.e.page - 1]);
+      const box = layer && layer.children[at.k];
+      if (box) box.classList.add('is-current');
+    }
+
+    // The part of the viewer that isn't under a phone's keyboard.
+    function visibleHeight() {
+      const vv = window.visualViewport;
+      const room = vv ? vv.offsetTop + vv.height - body.getBoundingClientRect().top : body.clientHeight;
+      return Math.max(120, Math.min(body.clientHeight, room));
+    }
+
+    // Show the current match: mark it, say which one it is, and scroll to it only if it isn't already comfortably in view.
+    function reveal() {
+      refresh();
+      if (!at) return;
+      mark();
+      const { e, k } = at;
+      const node = pages[e.page - 1];
+      if (!node) return;
+      const top = tops()[e.page - 1];
+      const height = node.offsetHeight;
+      const room = visibleHeight();
+      const rect = e.rects && e.rects[k];
+      if (rect) {
+        const from = top + rect[1] * height - body.scrollTop;
+        const to = top + rect[3] * height - body.scrollTop;
+        if (from < room * 0.1 || to > room * 0.75) body.scrollTop = Math.max(0, top + rect[1] * height - room * 0.33);
+      } else {
+        const from = top - body.scrollTop;
+        if (from + height < room * 0.1 || from > room * 0.75) body.scrollTop = Math.max(0, top - 6);
+        if (e.rects === null) resolve(e);
+      }
+    }
+
+    function drop(entry) {
+      const i = list.indexOf(entry);
+      if (i < 0) return;
+      list.splice(i, 1);
+      byPage.delete(entry.page);
+      if (at && at.e === entry) at = list.length ? { e: list[Math.min(i, list.length - 1)], k: 0 } : null;
+    }
+
+    // A scanned page: fetch where its matches are, now that the page is about to be seen.
+    async function resolve(entry) {
+      if (entry.asked) return;
+      entry.asked = true;
+      const mine = run;
+      try {
+        const res = await api(`/api/documents/${doc.id}/pages/${entry.page}/find?q=${enc(q)}`, { signal: abort && abort.signal });
+        if (!alive || mine !== run) return;
+        entry.rects = res.rects || [];
+        if (!res.unavailable) entry.count = entry.rects.length; // the stored text said roughly; now it's exact
+      } catch {
+        if (!alive || mine !== run) return;
+        entry.rects = []; // the page still counts, it just can't be boxed
+      }
+      if (!entry.count) drop(entry);
+      else if (at && at.e === entry && at.k >= entry.count) at.k = entry.count - 1;
+      paint(entry);
+      if (at && at.e === entry) reveal(); else refresh();
+    }
+
+    function step(dir) {
+      if (!list.length) return;
+      if (!at) {
+        at = { e: dir > 0 ? list[0] : list[list.length - 1], k: 0 };
+        if (dir < 0) at.k = at.e.count - 1;
+      } else {
+        let { e, k } = at;
+        k += dir;
+        if (k >= e.count || k < 0) {
+          e = list[(list.indexOf(e) + dir + list.length) % list.length];
+          k = dir > 0 ? 0 : e.count - 1;
+        }
+        at = { e, k };
+      }
+      reveal();
+    }
+
+    async function search(text) {
+      const next = squash(text);
+      if (next === q) return;
+      q = next;
+      const mine = ++run;
+      if (abort) abort.abort();
+      abort = new AbortController();
+      clearBoxes();
+      list = [];
+      byPage.clear();
+      at = null;
+      truncated = false;
+      if (!q) { refresh(); return; }
+      const slow = setTimeout(() => { if (mine === run) count.textContent = '…'; }, 250);
+      let res;
+      try {
+        res = await api(`/api/documents/${doc.id}/find?q=${enc(q)}`, { signal: abort.signal });
+      } catch {
+        if (alive && mine === run) { q = ''; count.textContent = 'Error'; }
+        return;
+      } finally {
+        clearTimeout(slow);
+      }
+      if (!alive || mine !== run) return;
+      truncated = !!res.truncated;
+      list = res.pages.filter((p) => pages[p.page - 1]).map((p) => ({ page: p.page, count: p.count, rects: p.rects, asked: p.rects !== null }));
+      for (const e of list) { byPage.set(e.page, e); paint(e); }
+      // Start from where you are reading: the first match on this page or after it.
+      const from = current();
+      const first = list.find((e) => e.page >= from) || list[0];
+      at = first ? { e: first, k: 0 } : null;
+      reveal();
+    }
+
+    // Enter: a computer steps to the next match. On a phone it just puts the keyboard away so the page is visible.
+    function enter(back) {
+      clearTimeout(timer);
+      if (touch()) { search(input.value); input.blur(); return; }
+      if (squash(input.value) !== q) search(input.value);
+      else step(back ? -1 : 1);
+    }
+
+    listen(input, 'input', () => { clearTimeout(timer); timer = setTimeout(() => search(input.value), 200); });
+    listen(input, 'keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); enter(e.shiftKey); }
+      else if (e.key === 'Escape' && input.value) { e.preventDefault(); e.stopPropagation(); input.value = ''; search(''); }
+    });
+    listen(form, 'submit', (e) => { e.preventDefault(); enter(false); }); // some phone keyboards submit instead of sending Enter
+    listen($('#findClear'), 'click', () => { input.value = ''; search(''); input.focus(); });
+    for (const [button, dir] of [[prevBtn, -1], [nextBtn, 1]]) {
+      listen(button, 'pointerdown', (e) => { if (!touch()) e.preventDefault(); }); // a mouse click shouldn't take focus from the box
+      listen(button, 'click', () => { clearTimeout(timer); if (squash(input.value) !== q) search(input.value); else step(dir); if (touch()) input.blur(); });
+    }
+    // Ctrl+F / Cmd+F lands in this box instead of the browser's, which can't see inside the pictures. F3 and Ctrl+G step.
+    listen(document, 'keydown', (e) => {
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && key === 'f') { e.preventDefault(); input.focus(); input.select(); }
+      else if (key === 'f3' || ((e.ctrlKey || e.metaKey) && !e.altKey && key === 'g')) { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
+    });
+
+    return {
+      near(n) {
+        const e = byPage.get(n);
+        if (e && e.rects === null) resolve(e);
+      },
+      destroy() {
+        alive = false;
+        clearTimeout(timer);
+        if (abort) abort.abort();
+        for (const [target, type, fn, options] of listeners) target.removeEventListener(type, fn, options);
+        form.hidden = true;
+        input.value = '';
+        count.textContent = '';
+        prevBtn.disabled = nextBtn.disabled = true;
+      },
+    };
   }
 
   async function openViewer({ id, page, q }) {

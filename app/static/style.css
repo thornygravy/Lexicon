@@ -502,6 +502,74 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
 .viewer-title { flex: 1; min-width: 0; }
 .viewer-title strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--serif); font-size: 17px; font-weight: 600; }
 .viewer-title span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--muted); }
+/* Find: a box in the viewer's bar that marks every match on the pages and steps through them, like a browser's. */
+.find { display: flex; align-items: center; gap: 2px; flex: 0 1 360px; min-width: 0; }
+.find[hidden] { display: none; }
+.find-field { position: relative; flex: 1; min-width: 0; }
+.find input {
+  width: 100%;
+  height: 38px;
+  padding: 0 92px 0 38px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.find input::placeholder { color: var(--faint); }
+.find input:focus { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 25%, transparent); }
+.find input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+.find-icon { position: absolute; left: 12px; top: 10px; color: var(--faint); pointer-events: none; }
+.find-count {
+  position: absolute;
+  top: 0;
+  right: 38px;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.find-count:empty { display: none; }
+.find-clear {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 50%;
+}
+.find input:not(:placeholder-shown) ~ .find-clear { display: grid; }
+.find-clear:hover { color: var(--text); background: var(--raise); }
+.find-step { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: var(--muted); background: none; border: 0; border-radius: 8px; }
+.find-step:not(:disabled):hover { color: var(--text); background: var(--raise); }
+.find-step:disabled { opacity: .35; }
+@media (pointer: coarse) {
+  .find input { height: 40px; font-size: 16px; } /* under 16px, iPhones zoom the page in when the box is tapped */
+  .find-icon { top: 11px; }
+  .find-count { right: 42px; }
+  .find-clear { top: 2px; right: 2px; width: 36px; height: 36px; }
+  .find-step { width: 40px; height: 40px; }
+}
+/* Not much room beside the title: the box drops to a row of its own. */
+@media (max-width: 1000px) {
+  .viewer-bar { flex-wrap: wrap; row-gap: 6px; }
+  .find { order: 9; flex: 1 1 100%; max-width: 520px; }
+}
+/* The boxes drawn over the matches on a page. Multiply keeps the print readable through the colour. */
+.hits { position: absolute; inset: 0; pointer-events: none; }
+.hit { position: absolute; background: rgba(255, 214, 51, .5); box-shadow: 0 0 0 1px rgba(255, 196, 0, .65); border-radius: 2px; mix-blend-mode: multiply; }
+.hit.is-current { background: rgba(255, 138, 28, .6); box-shadow: 0 0 0 2px #ff7a00; }
 /* overflow: auto is a safety net. Some phone browsers draw a PDF at its own size instead of fitting the frame,
    and without a scrollable parent the part past the screen edge can't be reached. */
 .viewer-body { flex: 1; min-height: 0; min-width: 0; display: flex; background: #4a4e53; overflow: auto; -webkit-overflow-scrolling: touch; }

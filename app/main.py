@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, formats, pages
+from . import __version__, find, formats, pages
 from .config import Settings, load_settings
 from .db import Database
 from .indexer import Indexer
@@ -348,6 +348,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise
         except Exception as exc:
             raise HTTPException(422, f"Can't read this file: {exc}") from exc
+
+    @app.get("/api/documents/{doc_id}/find")
+    def document_find(doc_id: int, q: str = Query("", max_length=200)):
+        """Every page a word or phrase is on, for Find in the reader. Scanned pages come back without their
+        boxes (`rects` is null) and are filled in per page by the route below as they are looked at."""
+        row = _row(doc_id)
+        if not find.clean_query(q):
+            return {"q": "", "total": 0, "truncated": False, "pages": []}
+        view = _view(row)
+        stored = db.conn().execute(
+            "SELECT page, source, text FROM pages WHERE doc_id=? ORDER BY page", (doc_id,)
+        ).fetchall()
+        try:
+            return find.search_document(view, stored, q)
+        except Exception as exc:
+            raise HTTPException(422, f"Can't search this file: {exc}") from exc
+
+    @app.get("/api/documents/{doc_id}/pages/{number}/find")
+    def document_page_find(doc_id: int, number: int, q: str = Query("", max_length=200)):
+        """Where a word or phrase is on one page, as fractions of the page's width and height."""
+        row = _row(doc_id)
+        if number < 1 or number > max(row["page_count"], 1):
+            raise HTTPException(404, "That page doesn't exist.")
+        view = _view(row)
+        page = db.conn().execute(
+            "SELECT source FROM pages WHERE doc_id=? AND page=?", (doc_id, number)
+        ).fetchone()
+        try:
+            if page is not None and page["source"] == "ocr":
+                read = indexer.words_on_page(view, number, f"{doc_id}-{row['size']}-{row['mtime_ns']}")
+                if read is None:
+                    return {"rects": [], "unavailable": True}
+                return {"rects": find.word_rects(read, q)}
+            return {"rects": find.page_rects(view, number, q)}
+        except Exception as exc:
+            raise HTTPException(422, f"Can't search this page: {exc}") from exc
 
     @app.get("/api/documents/{doc_id}/pages/{number}.jpg")
     def document_page(
