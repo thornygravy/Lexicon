@@ -10,9 +10,10 @@
     <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.png">
     <img src="docs/wordmark-light.png" alt="Lexicon" height="56">
   </picture><br>
-Selfhosted Digital Manuals Library.<br>
+</h1>
+<h2>Selfhosted Digital Manuals Library.<br>
 That drawer full of manuals, but searchable. Helping you RTFM quick.
-</h1><br>
+</h2><br>
 
 <p align="center">
   Lexicon is a self-hosted searchable library for all those digital manuals you've collected. Point it at the folders you already have and get a fast web UI to browse and search every one, including scanned pages. Manufacturers often provide you with a PDF, but it has support for JPEG, PNG, DOCX and TXT support for those oddball occasions.
