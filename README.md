@@ -12,8 +12,8 @@
   </picture><br>
 </h1>
 
-<div id="toc" align="center>
-    <h2 align="center">Selfhosted Digital Manuals Library.<br>
+<div id="toc" align="center">
+    <h2>Selfhosted Digital Manuals Library.<br>
       That drawer full of manuals, but searchable. Helping you RTFM quick.
     </h2><br>
 </div>
