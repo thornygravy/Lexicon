@@ -9,8 +9,12 @@ Originals (light artwork on a transparent background; they are recoloured below)
     docs/brand/logo-title.png     the mark with the LEXICON wordmark under it
 
 Writes:
-    docs/logo-dark.png            README header for dark themes (white artwork)
-    docs/logo-light.png           README header for light themes (dark ink)
+    docs/mark-dark.png            README header, the book and cog on its own, for dark themes (white)
+    docs/mark-light.png           the same for light themes (dark ink)
+    docs/wordmark-dark.png        README header, the LEXICON lettering, for dark themes (white)
+    docs/wordmark-light.png       the same for light themes (dark ink)
+    docs/logo-dark.png            the whole lockup in one picture, for places that want a single image (white)
+    docs/logo-light.png           the same in dark ink
     docs/icon-512.png             app icon for dashboards and container templates
     docs/social-preview.png       1280x640 card; upload it in the repo's Settings > Social preview
     app/static/logo-mark.png      the mark, used as a CSS mask so it follows the page's text color
@@ -99,7 +103,26 @@ def tile(size: int, fill: float, rounded: bool) -> Image.Image:
     return big.resize((size, size), Image.LANCZOS)
 
 
-# README header, one per theme (the README picks with prefers-color-scheme)
+# README header, one per theme (the README picks with prefers-color-scheme). It is built like btrfs-ui's:
+# the mark and the wordmark are two pictures, shown at height 100 and height 56. The wordmark picture has
+# the same breathing room around its lettering as btrfs-ui's (the lettering is 63% of the picture's height),
+# so the two READMEs look alike at the same sizes.
+WORD_SHARE = 131 / 209
+
+
+def readme_wordmark(rgb, lettering_height: int = 131) -> Image.Image:
+    word = fit(tint(WORD, rgb), height=lettering_height)
+    height = round(lettering_height / WORD_SHARE)
+    side = round(lettering_height * 0.1)
+    canvas = Image.new("RGBA", (word.width + 2 * side, height), (0, 0, 0, 0))
+    canvas.alpha_composite(word, (side, (height - word.height) // 2))
+    return canvas
+
+
+save(fit(tint(MARK, WHITE), height=256), "docs/mark-dark.png")
+save(fit(tint(MARK, INK_LIGHT), height=256), "docs/mark-light.png")
+save(readme_wordmark(WHITE), "docs/wordmark-dark.png")
+save(readme_wordmark(INK_LIGHT), "docs/wordmark-light.png")
 save(fit(tint(TITLE, WHITE), width=1000), "docs/logo-dark.png")
 save(fit(tint(TITLE, INK_LIGHT), width=1000), "docs/logo-light.png")
 

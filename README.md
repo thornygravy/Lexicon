@@ -1,10 +1,16 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.png">
-    <img src="docs/logo-light.png" alt="Lexicon" height="200">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/mark-dark.png">
+    <img src="docs/mark-light.png" alt="Lexicon logo" height="100">
   </picture>
 </p>
-<br>
+
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.png">
+    <img src="docs/wordmark-light.png" alt="Lexicon" height="56">
+  </picture>
+</h1><br>
 
 <p align="center">
   A self-hosted library for your PDFs, Word files, images and text files. Point it at the folders you already have and get a fast web UI to browse them and search inside every one, including scanned pages.<br>
