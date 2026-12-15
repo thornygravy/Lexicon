@@ -9,8 +9,8 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.png">
     <img src="docs/wordmark-light.png" alt="Lexicon" height="56">
-  </picture>
-Selfhosted Digital Manuals Library. 
+  </picture><br>
+Selfhosted Digital Manuals Library.<br>
 That drawer full of manuals, but searchable. Helping you RTFM quick.
 </h1><br>
 
