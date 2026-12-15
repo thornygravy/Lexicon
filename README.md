@@ -10,11 +10,12 @@
     <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.png">
     <img src="docs/wordmark-light.png" alt="Lexicon" height="56">
   </picture>
+Selfhosted Digital Manuals Library. 
+That drawer full of manuals, but searchable. Helping you RTFM quick.
 </h1><br>
 
 <p align="center">
-  A self-hosted searchable library for all those digital manuals you've collected. Point it at the folders you already have and get a fast web UI to browse and search every one, including scanned pages.<br>
-  Manufacturers often provide you with a PDF, but it has support for JPEG, PNG, DOCX and TXT support for those oddball occasions.
+  Lexicon is a self-hosted searchable library for all those digital manuals you've collected. Point it at the folders you already have and get a fast web UI to browse and search every one, including scanned pages. Manufacturers often provide you with a PDF, but it has support for JPEG, PNG, DOCX and TXT support for those oddball occasions.
 </p>
 
 <p align="center">
@@ -43,7 +44,7 @@
   </tr>
 </table>
 
-## Quick start
+## Docker Compose
 
 ```yaml
 services:
@@ -77,7 +78,7 @@ docker compose pull && docker compose up -d
 
 Your index lives in `/config`, so an update keeps it. Besides `latest`, there are tags for each release (`1.2.3`, `1.2`) and for each commit (`sha-<short hash>`) if you want to pin a version.
 
-## What you get
+## Features
 
 - **Your folders, as they are.** Subfolders become folders in the UI. Natural sorting puts "Chapter 2" before "Chapter 10".
 - **More than PDFs.** Lexicon reads `.pdf`, `.docx` (Word), `.png`, `.jpg` / `.jpeg` and `.txt`. They're for viewing only: nothing is ever edited, and Download gives you the original file back. Word and text files are searchable straight away; pictures are read with OCR.
