@@ -11,7 +11,8 @@
     <img src="docs/wordmark-light.png" alt="Lexicon" height="56">
   </picture><br>
 </h1>
-<h2>Selfhosted Digital Manuals Library.<br>
+
+<h2 align="center">Selfhosted Digital Manuals Library.<br>
 That drawer full of manuals, but searchable. Helping you RTFM quick.
 </h2><br>
 
