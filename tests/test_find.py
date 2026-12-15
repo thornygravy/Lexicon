@@ -71,3 +71,23 @@ def test_one_letter_cannot_make_an_endless_answer(tmp_path):
     rows = [{"page": i + 1, "source": "text", "text": " ".join(["a"] * 600)} for i in range(30)]
     found = find.search_document(path, rows, "a")
     assert found["truncated"] is True and find.MAX_MATCHES <= found["total"] < find.MAX_MATCHES + 700
+
+
+def test_text_printed_twice_on_the_same_spot_is_one_match():
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "Use the same filter again", fontsize=14)
+    page.insert_text((72.6, 100.3), "Use the same filter again", fontsize=14)                 # fake bold: the same words nudged over
+    page.insert_text((72, 100), "Use the same filter again", fontsize=14, render_mode=3)      # an invisible OCR layer underneath
+    page.insert_text((72, 100), "Use the same filter again", fontsize=14, fontname="cour")    # another font on top
+    page.insert_text((72, 160), "The same again, further down the page", fontsize=14)
+    assert len(page.search_for("same")) >= 4  # what the PDF library alone reports
+    rects = find.text_rects(page, "same")
+    assert len(rects) == 2 and rects[0][1] < rects[1][1]  # the overprinted one and the one below it, in order
+
+
+def test_merging_keeps_separate_matches_apart():
+    side_by_side = [[0.1, 0.1, 0.2, 0.12], [0.2, 0.1, 0.3, 0.12], [0.1, 0.3, 0.2, 0.32]]
+    assert find.merge_overlaps(side_by_side) == side_by_side
+    stacked = [[0.1, 0.1, 0.2, 0.12], [0.5, 0.5, 0.6, 0.52], [0.105, 0.101, 0.21, 0.121]]
+    assert find.merge_overlaps(stacked) == [[0.1, 0.1, 0.21, 0.121], [0.5, 0.5, 0.6, 0.52]]

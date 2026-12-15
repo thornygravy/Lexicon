@@ -39,6 +39,33 @@ def _unit(value: float) -> float:
     return round(max(0.0, min(1.0, value)), 4)
 
 
+def merge_overlaps(rects: list[Rect]) -> list[Rect]:
+    """One box per place on the page. Some PDFs print text twice (fake bold, a shadow, an invisible OCR layer
+    under the visible words), and every copy would otherwise count as its own match at the same spot."""
+    if len(rects) < 2:
+        return rects
+    order = sorted(range(len(rects)), key=lambda i: (rects[i][1], rects[i][0]))
+    merged: list[list] = []  # [first index, x0, y0, x1, y1]
+    active: list[list] = []  # the merged boxes that reach down to the one being looked at
+    for i in order:
+        x0, y0, x1, y1 = rects[i]
+        active = [m for m in active if m[4] > y0]
+        area = (x1 - x0) * (y1 - y0)
+        for m in active:
+            w = min(x1, m[3]) - max(x0, m[1])
+            h = min(y1, m[4]) - max(y0, m[2])
+            if w > 0 and h > 0 and w * h >= 0.3 * min(area, (m[3] - m[1]) * (m[4] - m[2])):
+                m[0] = min(m[0], i)
+                m[1], m[2], m[3], m[4] = min(m[1], x0), min(m[2], y0), max(m[3], x1), max(m[4], y1)
+                break
+        else:
+            box = [i, x0, y0, x1, y1]
+            merged.append(box)
+            active.append(box)
+    merged.sort(key=lambda m: m[0])  # back to the order the search found them in
+    return [m[1:] for m in merged]
+
+
 def text_rects(page, query: str) -> list[Rect]:
     """Where `query` appears on a page that has a text layer, in the page as it is drawn (turned, cropped)."""
     hits = page.search_for(query)
@@ -53,7 +80,7 @@ def text_rects(page, query: str) -> list[Rect]:
         r = hit * matrix
         r.normalize()
         out.append([_unit(r.x0 / width), _unit(r.y0 / height), _unit(r.x1 / width), _unit(r.y1 / height)])
-    return out
+    return merge_overlaps(out)
 
 
 def parse_tsv(tsv: str) -> dict | None:
@@ -128,7 +155,7 @@ def word_rects(read: dict, query: str) -> list[Rect]:
                 box[2], box[3] = max(box[2], x1), max(box[3], y1)
         for x0, y0, x1, y1 in pieces.values():
             out.append([_unit(x0 / page_w), _unit(y0 / page_h), _unit(x1 / page_w), _unit(y1 / page_h)])
-    return out
+    return merge_overlaps(out)
 
 
 def _word_at(starts: list[int], offset: int) -> int:
