@@ -16,7 +16,8 @@ Writes:
     docs/logo-dark.png            the whole lockup in one picture, for places that want a single image (white)
     docs/logo-light.png           the same in dark ink
     docs/icon-512.png             app icon for dashboards and container templates
-    docs/social-preview.png       1280x640 card; upload it in the repo's Settings > Social preview
+    docs/social-preview.png       1280x640 card, laid out like the README header: mark, wordmark, tagline.
+                                  Upload it in the repo's Settings > Social preview
     app/static/logo-mark.png      the mark, used as a CSS mask so it follows the page's text color
     app/static/logo-word.png      the LEXICON wordmark cut out of the lockup, used the same way in the page header
     app/static/favicon-dark.png   browser tab icon for dark tabs (white mark, transparent background)
@@ -26,7 +27,7 @@ Writes:
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -136,8 +137,41 @@ save(tile(180, 0.60, rounded=False).convert("RGB"), "app/static/apple-touch-icon
 save(fit(tint(MARK, WHITE), height=256), "app/static/logo-mark.png")
 save(fit(tint(WORD, WHITE), height=72), "app/static/logo-word.png")
 
-# Social preview: 1280x640 is what GitHub recommends
+# Social preview: 1280x640 is what GitHub recommends. Same arrangement as the README header (mark over wordmark),
+# at the same proportions: mark 100 : wordmark picture 56, so the lettering is about 35% of the mark's height.
+TAGLINE = "Browse your documents. Search inside every page."
+TAGLINE_RGB = (139, 149, 176)   # --muted in the dark theme
+FONTS = [
+    "/usr/share/fonts/opentype/inter/Inter-Regular.otf",
+    "/usr/share/fonts/truetype/inter/Inter-Regular.ttf",
+    "/Library/Fonts/Inter-Regular.otf",
+    "C:/Windows/Fonts/segoeui.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+]
+
+
+def tagline_font(size: int):
+    for path in FONTS:
+        if Path(path).exists():
+            return ImageFont.truetype(path, size)
+    return None
+
+
 card = Image.new("RGBA", (1280, 640), TILE_BG + (255,))
-title = fit(tint(TITLE, WHITE), height=400)
-card.alpha_composite(title, ((card.width - title.width) // 2, (card.height - title.height) // 2))
+mark = fit(tint(MARK, WHITE), height=250)
+word = fit(tint(WORD, WHITE), height=round(250 * 0.35))
+font = tagline_font(30)
+gap_mark_word, gap_word_tagline = 52, 54
+tag_h = 30 if font else 0
+total = mark.height + gap_mark_word + word.height + (gap_word_tagline + tag_h if font else 0)
+y = (card.height - total) // 2
+card.alpha_composite(mark, ((card.width - mark.width) // 2, y))
+y += mark.height + gap_mark_word
+card.alpha_composite(word, ((card.width - word.width) // 2, y))
+if font:
+    y += word.height + gap_word_tagline
+    d = ImageDraw.Draw(card)
+    d.text((card.width / 2, y), TAGLINE, font=font, fill=TAGLINE_RGB + (255,), anchor="mt")
+else:
+    print("note: no Inter or similar font found, social preview made without the tagline")
 save(card.convert("RGB"), "docs/social-preview.png")
