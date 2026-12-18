@@ -1,25 +1,17 @@
 /* Lexicon. Two typefaces with two jobs: sans is the app, serif is what's in your library.
-   Yellow means "Lexicon found this" and is used for nothing else. Blue is for focus, links and showing where you are. */
+   Yellow means "Lexicon found this" and is used for nothing else. Blue is for focus and links. */
 
 :root {
   color-scheme: dark light;
-  --bg: #10141e;
-  --panel: #141a26;
-  --raise: #1d2436;
-  --line: #2a3349;
-  --line-soft: #21283d;
-  --text: #e5e9f3;
-  --muted: #98a2b8;
-  --faint: #707b93;
+  --bg: #0e1320;
+  --panel: #121828;
+  --raise: #1a2238;
+  --line: #27314c;
+  --line-soft: #1e2741;
+  --text: #e4e9f5;
+  --muted: #97a2bc;
+  --faint: #6f7b99;
   --focus: #8fb0ff;
-  /* Dark mode uses its blue on purpose: where you are in the sidebar, folder icons, buttons. */
-  --on-bg: color-mix(in srgb, var(--focus) 15%, transparent);
-  --on-edge: color-mix(in srgb, var(--focus) 34%, transparent);
-  --on-name: var(--focus);
-  --on-count: var(--focus);
-  --folder-ink: var(--focus);
-  --btn-ink: var(--focus);
-  --btn-edge: color-mix(in srgb, var(--focus) 40%, var(--line));
   --mark: #f6d65b;
   --mark-ink: #241c00;
   --warn: #f0a36b;
@@ -40,13 +32,6 @@
     --muted: #566180;
     --faint: #7f8aa5;
     --focus: #2f5bd8;
-    --on-bg: var(--raise);
-    --on-edge: var(--line);
-    --on-name: var(--text);
-    --on-count: var(--faint);
-    --folder-ink: var(--faint);
-    --btn-ink: var(--text);
-    --btn-edge: var(--line);
     --mark: #ffe066;
     --mark-ink: #221b00;
     --warn: #b0501a;
@@ -67,13 +52,6 @@
   --muted: #566180;
   --faint: #7f8aa5;
   --focus: #2f5bd8;
-  --on-bg: var(--raise);
-  --on-edge: var(--line);
-  --on-name: var(--text);
-  --on-count: var(--faint);
-  --folder-ink: var(--faint);
-  --btn-ink: var(--text);
-  --btn-edge: var(--line);
   --mark: #ffe066;
   --mark-ink: #221b00;
   --warn: #b0501a;
@@ -265,9 +243,8 @@ mark {
 
 .tree-row { display: flex; align-items: center; border-radius: 10px; }
 .tree-row:hover { background: var(--raise); }
-.tree-row.is-current { background: var(--on-bg); box-shadow: inset 0 0 0 1px var(--on-edge); }
-.tree-row.is-current .tree-name { font-weight: 600; color: var(--on-name); }
-.tree-row.is-current .count { color: var(--on-count); }
+.tree-row.is-current { background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); }
+.tree-row.is-current .tree-name { font-weight: 600; }
 
 .chev, .chev-gap { flex: none; width: 26px; height: 42px; }
 .chev {
@@ -324,9 +301,9 @@ mark {
   gap: 6px;
   padding: 7px 13px;
   background: var(--raise);
-  border: 1px solid var(--btn-edge);
+  border: 1px solid var(--line);
   border-radius: 8px;
-  color: var(--btn-ink);
+  color: var(--text);
   font-size: 14px;
   white-space: nowrap;
 }
@@ -381,7 +358,7 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
   border-radius: 10px;
 }
 .folder:hover { background: var(--raise); border-color: var(--focus); }
-.folder svg { flex: none; color: var(--folder-ink); }
+.folder svg { flex: none; color: var(--faint); }
 .folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 32px 22px; }
