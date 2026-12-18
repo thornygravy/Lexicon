@@ -1011,10 +1011,13 @@
         if (!alive || mine !== run) return;
         entry.rects = []; // the page still counts, it just can't be boxed
       }
+      // The stored text promised a match on this page and the picture had none: if it was the one being shown,
+      // the count has already moved on to another match, so go there, don't sit on a page with nothing on it.
+      const shown = !!at && at.e === entry;
       if (!entry.count) drop(entry);
-      else if (at && at.e === entry && at.k >= entry.count) at.k = entry.count - 1;
+      else if (shown && at.k >= entry.count) at.k = entry.count - 1;
       paint(entry);
-      if (at && at.e === entry) reveal(); else refresh();
+      if (shown) reveal(); else refresh();
     }
 
     function step(dir) {
