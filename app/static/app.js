@@ -935,12 +935,12 @@
     function paint(entry) {
       const node = pages[entry.page - 1];
       if (!node) return;
-      const old = $('.hits', node);
+      const old = $('.find-hits', node);
       if (old) old.remove();
       if (!entry.rects || !entry.rects.length) return;
-      const layer = el('div', { class: 'hits', 'aria-hidden': 'true' });
+      const layer = el('div', { class: 'find-hits', 'aria-hidden': 'true' });
       for (const [x0, y0, x1, y1] of entry.rects) {
-        const box = el('div', { class: 'hit' });
+        const box = el('div', { class: 'find-hit' });
         box.style.cssText = `left:${x0 * 100}%;top:${y0 * 100}%;width:${(x1 - x0) * 100}%;height:${(y1 - y0) * 100}%`;
         layer.append(box);
       }
@@ -949,12 +949,12 @@
     }
 
     function clearBoxes() {
-      $$('.hits', body).forEach((n) => n.remove());
+      $$('.find-hits', body).forEach((n) => n.remove());
     }
 
     function mark() {
-      $$('.hit.is-current', body).forEach((n) => n.classList.remove('is-current'));
-      const layer = at && pages[at.e.page - 1] && $('.hits', pages[at.e.page - 1]);
+      $$('.find-hit.is-current', body).forEach((n) => n.classList.remove('is-current'));
+      const layer = at && pages[at.e.page - 1] && $('.find-hits', pages[at.e.page - 1]);
       const box = layer && layer.children[at.k];
       if (box) box.classList.add('is-current');
     }

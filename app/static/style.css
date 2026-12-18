@@ -567,9 +567,9 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
   .find { order: 9; flex: 1 1 100%; max-width: 520px; }
 }
 /* The boxes drawn over the matches on a page. Multiply keeps the print readable through the colour. */
-.hits { position: absolute; inset: 0; pointer-events: none; }
-.hit { position: absolute; background: rgba(255, 214, 51, .5); box-shadow: 0 0 0 1px rgba(255, 196, 0, .65); border-radius: 2px; mix-blend-mode: multiply; }
-.hit.is-current { background: rgba(255, 138, 28, .6); box-shadow: 0 0 0 2px #ff7a00; }
+.find-hits { position: absolute; inset: 0; pointer-events: none; }
+.find-hit { position: absolute; background: rgba(255, 214, 51, .5); box-shadow: 0 0 0 1px rgba(255, 196, 0, .65); border-radius: 2px; mix-blend-mode: multiply; }
+.find-hit.is-current { background: rgba(255, 138, 28, .6); box-shadow: 0 0 0 2px #ff7a00; }
 /* overflow: auto is a safety net. Some phone browsers draw a PDF at its own size instead of fitting the frame,
    and without a scrollable parent the part past the screen edge can't be reached. */
 .viewer-body { flex: 1; min-height: 0; min-width: 0; display: flex; background: #4a4e53; overflow: auto; -webkit-overflow-scrolling: touch; }
