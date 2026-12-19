@@ -65,13 +65,13 @@ services:
     image: ghcr.io/thornygravy/lexicon:latest
     container_name: lexicon
     ports:
-      - 8484:8080
+      - 1776:1776
     environment:
       - PUID=1000
       - PGID=1000
     volumes:
       - /appdata/lexicon/config:/config
-      - /path/to/pdfs:/pdfs:ro
+      - /path/to/manuals:/manuals:ro
     restart: unless-stopped
 ```
 
@@ -79,7 +79,7 @@ services:
 docker compose up -d
 ```
 
-Open <http://localhost:8484>. Your first scan starts right away. Documents appear as soon as their text is read, and scanned pages become searchable as OCR finishes them.
+Open <http://localhost:1776>. Your first scan starts right away. Documents appear as soon as their text is read, and scanned pages become searchable as OCR finishes them.
 
 The image is built and published automatically by GitHub Actions for `amd64` and `arm64` (Raspberry Pi and other ARM servers). Nothing to compile on your side.
 
