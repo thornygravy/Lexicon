@@ -47,7 +47,7 @@
 ## Features
 
 - **Large File Support** Lexicon reads `.pdf`, `.docx` (Word), `.png`, `.jpg` / `.jpeg` and `.txt`. 
-- **Search** Results are a compact list; press View on one to read a highlighted excerpt and jump to every page in that document that matches. Search also matches file names, ignores accents, and understands word endings (`noodle` finds `noodles`). Put words in "quotes" to match a phrase.
+- **Search** Results are a compact list; press View on one to read a highlighted excerpt and jump to every page in that document that matches.
 - **OCR** Pages without a text layer, and pictures of text, are read with Tesseract. Each page is saved as it finishes, so you can search a 400-page scan before it's done.
 - **Find** Open a document and use the Find box in the top bar, like Ctrl+F in a browser but one that works on a phone: every match on the pages is boxed, the box says which one you're on (`3/12`), and Enter or the arrows step through them. It matches what you type, ignoring capitals, inside words and across phrases. It also works on scans and pictures of text: Lexicon reads the page you're looking at to place the boxes. On a computer, Ctrl+F lands in the same box.
 - **Swipe** With a document open, swipe left for the next one and right for the previous one (on a computer, press `]` and `[`). It follows the list you opened the document from: the results of a search, the documents in a folder, or a row of cards. The bar says where you are, like `3 of 9`. Swiping is for Lexicon's own reader, ignores a sideways drag while you're zoomed in, and Close or Back still returns to the list.
@@ -74,8 +74,6 @@ services:
 ```
 
 Open <http://localhost:1776>. Your first scan starts right away. Documents appear as soon as their text is read, and scanned pages become searchable as OCR finishes them.
-
-The image is built and published automatically by GitHub Actions for `amd64` and `arm64` (Raspberry Pi and other ARM servers). Nothing to compile on your side.
 
 ### Updating
 
