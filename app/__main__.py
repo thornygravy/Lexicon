@@ -11,6 +11,10 @@ def main() -> None:
         "app.main:app",
         host=os.environ.get("HOST", "0.0.0.0"),
         port=int(os.environ.get("PORT", "1776")),
+        # Who may tell Lexicon the real visitor address and whether it was https (X-Forwarded-*): only the
+        # proxies listed here. Nobody by default, so a stranger can't claim to be someone else.
+        proxy_headers=True,
+        forwarded_allow_ips=os.environ.get("LEXICON_TRUSTED_PROXIES", "127.0.0.1"),
         log_level=level.lower(),
         access_log=False,
     )

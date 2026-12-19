@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import logging
 import re
-import secrets
 from collections import defaultdict
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -12,7 +12,8 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, find, formats, pages
+from . import __version__, accounts_api, find, formats, pages
+from .auth import Auth
 from .config import Settings, load_settings
 from .db import Database
 from .indexer import Indexer
@@ -47,6 +48,18 @@ class StaticFilesNoCache(StaticFiles):
         response = await super().get_response(path, scope)
         response.headers["Cache-Control"] = "no-cache"
         return response
+
+
+def content_security_policy(page: str) -> str:
+    """Only this site's own scripts run, plus the one short inline script that applies the theme before first paint."""
+    hashes = " ".join(
+        "'sha256-" + base64.b64encode(hashlib.sha256(m.encode()).digest()).decode() + "'"
+        for m in re.findall(r"<script>(.*?)</script>", page, re.S)
+    )
+    return (
+        f"default-src 'self'; script-src 'self' {hashes}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+        "frame-src 'self'; object-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'"
+    )
 
 
 def doc_json(row) -> dict:
@@ -91,54 +104,26 @@ def children_of(counts: dict[str, int]) -> dict[str, list[str]]:
     return kids
 
 
-class BasicAuthMiddleware:
-    """Optional single-user login, enabled by setting LEXICON_USER and LEXICON_PASSWORD."""
-
-    def __init__(self, app, username: str, password: str):
-        self.app = app
-        self.username = username.encode()
-        self.password = password.encode()
-
-    async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["path"] == "/healthz":
-            await self.app(scope, receive, send)
-            return
-        header = dict(scope["headers"]).get(b"authorization", b"").decode("latin-1")
-        ok = False
-        if header.lower().startswith("basic "):
-            try:
-                user, _, pw = base64.b64decode(header[6:]).partition(b":")
-                ok = secrets.compare_digest(user, self.username) & secrets.compare_digest(pw, self.password)
-            except Exception:
-                ok = False
-        if ok:
-            await self.app(scope, receive, send)
-            return
-        response = Response(
-            "Sign in to continue.", status_code=401, headers={"WWW-Authenticate": 'Basic realm="Lexicon"'}
-        )
-        await response(scope, receive, send)
-
-
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
     db = Database(settings.db_path)
     indexer = Indexer(settings, db)
+    auth = Auth(db)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         settings.config.mkdir(parents=True, exist_ok=True)
         db.init()
+        auth.bootstrap(settings.user, settings.password)
         indexer.start()
         log.info("Lexicon %s is serving %s", __version__, settings.library)
-        if settings.auth_enabled is False:
-            log.info("No login is configured (set LEXICON_USER and LEXICON_PASSWORD, or use a reverse proxy).")
+        if not auth.enabled():
+            log.info("Nobody has to sign in. To require it, set LEXICON_USER and LEXICON_PASSWORD (the first account), or use a reverse proxy that does.")
         yield
         indexer.stop()
 
     app = FastAPI(title="Lexicon", version=__version__, lifespan=lifespan)
-    if settings.auth_enabled:
-        app.add_middleware(BasicAuthMiddleware, username=settings.user, password=settings.password)
+    accounts_api.mount(app, auth, settings)
 
     # ------------------------------------------------------------------ pages
 
@@ -155,7 +140,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
         for name in ("app.js", "style.css", "favicon-light.png", "favicon-dark.png", "apple-touch-icon.png"):
             page = page.replace(f"/static/{name}", f"/static/{name}?v={_asset_stamp(name)}")
-        return Response(page, media_type="text/html; charset=utf-8", headers=NO_CACHE)
+        return Response(page, media_type="text/html; charset=utf-8", headers={**NO_CACHE, "Content-Security-Policy": content_security_policy(page)})
 
     app.mount("/static", StaticFilesNoCache(directory=STATIC_DIR), name="static")
 
@@ -409,7 +394,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         thumb = settings.thumbs_dir / f"{doc_id}.jpg"
         if not thumb.is_file():
             raise HTTPException(404, "No thumbnail")
-        return FileResponse(thumb, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=31536000, immutable"})
+        return FileResponse(thumb, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=31536000, immutable"})
 
     return app
 

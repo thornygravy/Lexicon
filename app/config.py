@@ -15,6 +15,11 @@ def _env_int(name: str, default: int, minimum: int = 0) -> int:
         return default
 
 
+def _env_choice(name: str, allowed: tuple[str, ...], default: str) -> str:
+    raw = os.environ.get(name, "").strip().lower()
+    return raw if raw in allowed else default
+
+
 def _env_bool(name: str, default: bool) -> bool:
     raw = os.environ.get(name, "").strip().lower()
     if not raw:
@@ -32,8 +37,9 @@ class Settings:
     ocr_dpi: int
     ocr_workers: int
     ocr_min_chars: int  # pages with less text than this are sent to OCR
-    user: str | None
+    user: str | None  # LEXICON_USER and LEXICON_PASSWORD: the first account, made if it doesn't exist yet
     password: str | None
+    cookie_secure: str = "auto"  # the sign-in cookie's Secure flag: auto (when the page was loaded over https), true or false
 
     @property
     def db_path(self) -> Path:
@@ -46,10 +52,6 @@ class Settings:
     @property
     def converted_dir(self) -> Path:
         return self.config / "converted"  # PDF versions of Word files, images and text files
-
-    @property
-    def auth_enabled(self) -> bool:
-        return bool(self.user and self.password)
 
 
 def default_library(manuals: Path = Path("/manuals"), legacy: Path = Path("/pdfs")) -> Path:
@@ -77,4 +79,5 @@ def load_settings() -> Settings:
         ocr_min_chars=_env_int("LEXICON_OCR_MIN_CHARS", 25),
         user=os.environ.get("LEXICON_USER") or None,
         password=os.environ.get("LEXICON_PASSWORD") or None,
+        cookie_secure=_env_choice("LEXICON_COOKIE_SECURE", ("auto", "true", "false"), "auto"),
     )

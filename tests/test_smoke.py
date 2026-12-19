@@ -328,14 +328,3 @@ def test_web_ui_is_served(client):
         assert r.status_code == 200, asset
         if asset.endswith(".png"):
             assert r.headers["content-type"] == "image/png" and r.content.startswith(b"\x89PNG"), asset
-
-
-def test_optional_login(tmp_path, library):
-    app = create_app(settings_for(tmp_path, library, user="shelf", password="s3cret"))
-    with TestClient(app) as c:
-        assert c.get("/healthz").status_code == 200
-        assert c.get("/api/status").status_code == 401
-        assert c.get("/api/status", auth=("shelf", "wrong")).status_code == 401
-        assert c.get("/api/status", auth=("shelf", "s3cret")).status_code == 200
-        assert c.get("/", auth=("shelf", "s3cret")).status_code == 200
-        assert c.get("/").status_code == 401

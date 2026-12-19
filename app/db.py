@@ -50,6 +50,45 @@ CREATE TRIGGER IF NOT EXISTS pages_au AFTER UPDATE OF text ON pages BEGIN
     INSERT INTO pages_fts(pages_fts, rowid, text) VALUES ('delete', old.id, old.text);
     INSERT INTO pages_fts(rowid, text) VALUES (new.id, new.text);
 END;
+
+-- Accounts (see auth.py). Only used once an account exists; until then Lexicon is open, as it always was.
+CREATE TABLE IF NOT EXISTS users (
+    id          INTEGER PRIMARY KEY,
+    username    TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    pw_hash     TEXT    NOT NULL,
+    is_admin    INTEGER NOT NULL DEFAULT 0,
+    disabled    INTEGER NOT NULL DEFAULT 0,
+    totp_secret TEXT,                                  -- set while two-step is being set up, and while it is on
+    totp_on     INTEGER NOT NULL DEFAULT 0,
+    totp_step   INTEGER NOT NULL DEFAULT 0,            -- last accepted 30 second step: a code works once
+    created_at  INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash  TEXT    PRIMARY KEY,                   -- SHA-256 of the cookie value
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at  INTEGER NOT NULL,
+    last_seen   INTEGER NOT NULL,
+    expires_at  INTEGER NOT NULL,
+    ip          TEXT,
+    agent       TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS recovery_codes (
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash   TEXT    NOT NULL,
+    used_at     INTEGER,
+    PRIMARY KEY (user_id, code_hash)
+);
+
+CREATE TABLE IF NOT EXISTS viewed (                    -- each person's Recently viewed, so it follows them between devices
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    doc_id      INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    viewed_at   INTEGER NOT NULL,                      -- microseconds
+    PRIMARY KEY (user_id, doc_id)
+);
+CREATE INDEX IF NOT EXISTS idx_viewed_user ON viewed(user_id, viewed_at DESC);
 """
 
 
