@@ -33,14 +33,14 @@
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/search-dark.png">
         <img src="docs/screenshots/search-light.png" alt="Search results with highlighted excerpts">
       </picture>
-      <br><sub>Search every page, scans included</sub>
+      <br>
     </td>
     <td width="50%" align="center">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png">
         <img src="docs/screenshots/settings-light.png" alt="The settings page">
       </picture>
-      <br><sub>Settings: theme, card size, card details, file type labels, search previews and the document viewer</sub>
+      <br>
     </td>
   </tr>
 </table><br>
