@@ -47,13 +47,13 @@
 
 ## Features
 
-- **Large File Support** Lexicon reads `.pdf`, `.docx` (Word), `.png`, `.jpg` / `.jpeg` and `.txt`.
-- **OCR Support** Pages without a text layer, and pictures of text, are read with Tesseract. Each page is saved as it finishes, so you can search a 400-page scan before it's done.
-- **Search** Results are show in a compact list as you type, pressing View shows a highlighted excerpts, jump to every page in that document that matches.
-- **Find** An opened document on mobile shows a purpose built the Find field at the top.
-- **Swipe** When zoomed out swipe left for the next, right for the previous document.
-- **Thumbnails** To help you get to what your looking for quicker at a glance.
-- **Authentication** Supports adding a user name and password and 2fa and declaring trusted proxies for safe external use.
+- **Large File Support:** Lexicon reads `.pdf`, `.docx` (Word), `.png`, `.jpg` / `.jpeg` and `.txt`.
+- **OCR Support:** Pages without a text layer, and pictures of text, are read with Tesseract. Each page is saved as it finishes, so you can search a 400-page scan before it's done.
+- **Search:** Results are show in a compact list as you type, pressing View shows a highlighted excerpts, jump to every page in that document that matches.
+- **Find:** An opened document on mobile shows a purpose built the Find field at the top.
+- **Swipe:** When zoomed out swipe left for the next, right for the previous document.
+- **Thumbnails:** To help you get to what your looking for quicker at a glance.
+- **Authentication:** Supports adding a user name and password and 2fa and declaring trusted proxies for safe external use.
 <br>
 
 ## Docker Compose
