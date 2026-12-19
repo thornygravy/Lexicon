@@ -104,6 +104,12 @@
     lastFolder: '',
     navCount: 0,
     viewerKey: null,
+    viewerId: null,      // the document open in the viewer
+    viewerDoc: null,
+    nav: null,           // the list that document was opened from: { q, items: [{ id, page }] }
+    stepping: false,     // moving to the next or previous document is under way
+    replacing: false,    // the next address change is a step, not a new place in the history
+    stepIn: null,
     reader: null,        // the page reader's working parts while a document is open in it
     pollTimer: null,
   };
@@ -705,6 +711,130 @@
   }
   $('#rescan').addEventListener('click', rescan);
 
+  // ---------------------------------------------------------------- next and previous document
+
+  // The viewer steps through the list a document was opened from: a search's results, a folder, a row of cards.
+  // The list is remembered for the tab, so a reload keeps it. A document opened cold (a bookmark, a shared link)
+  // falls back to the other documents in its own folder.
+  const NAV_KEY = 'lexicon.nav';
+  const saveNav = () => { try { sessionStorage.setItem(NAV_KEY, JSON.stringify(state.nav)); } catch { /* private mode */ } };
+  function loadNav() {
+    try {
+      const nav = JSON.parse(sessionStorage.getItem(NAV_KEY) || 'null');
+      if (nav && Array.isArray(nav.items) && nav.items.every((it) => Number.isInteger(it.id) && Number.isInteger(it.page))) return nav;
+    } catch { /* nothing usable saved */ }
+    return null;
+  }
+  state.nav = loadNav();
+
+  const docRef = (href) => {
+    const m = /^#\/doc\/(\d+)\/(\d+)/.exec(href || '');
+    return m ? { id: Number(m[1]), page: Number(m[2]) || 1 } : null;
+  };
+
+  // Opening a document from a list records that list, in the order it is on the screen.
+  document.addEventListener('click', (e) => {
+    const link = e.target.closest && e.target.closest('a[href^="#/doc/"]');
+    if (!link) return;
+    const list = link.closest('.results, .grid, .shelf-row');
+    let items = [];
+    let q = '';
+    if (list && list.classList.contains('results')) {
+      q = state.view && state.view.name === 'search' ? state.view.q : '';
+      items = [...list.querySelectorAll('.result-title')].map((a) => docRef(a.getAttribute('href')));
+    } else if (list) {
+      items = [...list.querySelectorAll('a.card')].map((a) => docRef(a.getAttribute('href')));
+    }
+    items = items.filter(Boolean);
+    state.nav = items.length > 1 ? { q, items } : null;
+    saveNav();
+  }, true);
+
+  function neighbour(dir) {
+    const nav = state.nav;
+    if (!nav || state.viewerId === null) return null;
+    const at = nav.items.findIndex((it) => it.id === state.viewerId);
+    return at < 0 ? null : nav.items[at + dir] || null;
+  }
+
+  // "Folder, 4 pages, 3 of 9": where the document is in the list that can be stepped through.
+  function renderViewerSub() {
+    const doc = state.viewerDoc;
+    if (!doc) return;
+    const nav = state.nav;
+    const at = nav ? nav.items.findIndex((it) => it.id === doc.id) : -1;
+    const place = at >= 0 && nav.items.length > 1 ? `, ${at + 1} of ${nav.items.length}` : '';
+    $('#viewerPath').textContent = `${doc.folder || 'Index'}, ${plural(doc.pages, 'page')}${place}`;
+  }
+
+  async function ensureNeighbours(doc, key) {
+    if (state.nav && state.nav.items.some((it) => it.id === doc.id)) return;
+    try {
+      const data = await api(`/api/browse?path=${enc(doc.folder || '')}&sort=${state.sort}&order=${state.order}`);
+      if (state.viewerKey !== key) return;
+      state.nav = data.documents.length > 1 ? { q: '', items: data.documents.map((d) => ({ id: d.id, page: 1 })) } : null;
+      saveNav();
+      renderViewerSub();
+    } catch { /* no neighbours: stepping just does nothing */ }
+  }
+
+  const calm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  // Go to the next (1) or previous (-1) document. The address is replaced rather than added to, so Close and Back
+  // still return to the list instead of stepping back through every document swiped past.
+  function stepDocument(dir) {
+    const viewer = $('#viewer');
+    if (viewer.hidden || state.stepping) return;
+    const from = state.viewerId;
+    const target = neighbour(dir);
+    if (!target) {
+      if (state.nav && state.nav.items.some((it) => it.id === from)) toast(dir > 0 ? 'That’s the last one' : 'That’s the first one');
+      return;
+    }
+    state.stepping = true;
+    setTimeout(() => { state.stepping = false; }, 1500); // never stay stuck if the address didn't change
+    const body = $('#viewerBody');
+    const go = () => {
+      if (viewer.hidden || state.viewerId !== from) { body.classList.remove('out-left', 'out-right'); state.stepping = false; return; }
+      state.replacing = true;
+      state.stepIn = dir > 0 ? 'in-from-right' : 'in-from-left';
+      location.replace(hashes.doc(target.id, target.page, state.nav.q));
+    };
+    if (calm()) { go(); return; }
+    body.classList.add(dir > 0 ? 'out-left' : 'out-right');
+    setTimeout(go, 130);
+  }
+
+  // Swipe sideways to step. Only in Lexicon's own reader (the browser's PDF viewer handles its own touches), and
+  // only for a clear, deliberate flick: one finger, not zoomed in (then a sideways drag pans the page), not starting
+  // at a screen edge (those belong to the browser's back gesture), mostly sideways, and the page itself didn't
+  // scroll up or down meanwhile. Swiping left goes to the next document, like turning a page.
+  (function swipeToStep() {
+    const body = $('#viewerBody');
+    const zoomed = () => !!window.visualViewport && window.visualViewport.scale > 1.02;
+    let t = null;
+    body.addEventListener('touchstart', (e) => {
+      t = null;
+      if (!body.classList.contains('is-reader') || e.touches.length !== 1 || zoomed()) return;
+      const p = e.touches[0];
+      if (p.clientX < 28 || p.clientX > window.innerWidth - 28) return;
+      t = { x: p.clientX, y: p.clientY, at: Date.now(), top: body.scrollTop };
+    }, { passive: true });
+    body.addEventListener('touchmove', (e) => { if (t && (e.touches.length !== 1 || zoomed())) t = null; }, { passive: true });
+    body.addEventListener('touchcancel', () => { t = null; }, { passive: true });
+    body.addEventListener('touchend', (e) => {
+      const s = t;
+      t = null;
+      if (!s || zoomed() || !e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - s.x;
+      const dy = e.changedTouches[0].clientY - s.y;
+      const far = Math.min(120, Math.max(64, window.innerWidth * 0.2));
+      if (Math.abs(dx) < far || Math.abs(dx) < Math.abs(dy) * 2.2) return;
+      if (Math.abs(body.scrollTop - s.top) > 24 || Date.now() - s.at > 800) return;
+      stepDocument(dx < 0 ? 1 : -1);
+    }, { passive: true });
+  })();
+
   // ---------------------------------------------------------------- viewer
 
   // Browsers on phones and tablets can't be relied on to show a PDF inside a page: iOS draws the first page at
@@ -1121,10 +1251,21 @@
     if (!viewer.hidden && state.viewerKey === key) return;
     teardownReader();
     state.viewerKey = key;
+    state.viewerId = id;
+    state.viewerDoc = null;
+    state.stepping = false;
     viewer.hidden = false;
     document.body.classList.remove('nav-open');
     document.body.style.overflow = 'hidden';
-    $('#viewerBody').replaceChildren(); // moving from one document to another: don't leave the old pages up while the new ones load
+    const stage = $('#viewerBody');
+    stage.replaceChildren(); // moving from one document to another: don't leave the old pages up while the new ones load
+    stage.classList.remove('out-left', 'out-right', 'in-from-left', 'in-from-right');
+    if (state.stepIn && !calm()) {
+      void stage.offsetWidth; // restart the slide-in
+      stage.classList.add(state.stepIn);
+      stage.addEventListener('animationend', () => stage.classList.remove('in-from-left', 'in-from-right'), { once: true });
+    }
+    state.stepIn = null;
 
     let doc = null;
     try { doc = await api(`/api/documents/${id}`); } catch { /* handled below */ }
@@ -1140,7 +1281,9 @@
       const pdf = doc.kind === 'pdf' ? original : `/api/documents/${doc.id}/pdf`; // what a PDF viewer can open
       if (doc.status !== 'error' && viewed.add(doc.id)) state.viewedChanged = true;
       $('#viewerName').textContent = doc.title;
-      $('#viewerPath').textContent = `${doc.folder || 'Index'}, ${plural(doc.pages, 'page')}`;
+      state.viewerDoc = doc;
+      renderViewerSub();
+      ensureNeighbours(doc, key);
       // New tab: a picture opens as the picture, everything else as a PDF the browser can show. Download: the original.
       $('#viewerOpen').href = doc.kind === 'image' ? original : `${pdf}#page=${page}`;
       $('#viewerDownload').href = `${original}?download=true`;
@@ -1168,6 +1311,9 @@
     teardownReader();
     viewer.hidden = true;
     state.viewerKey = null;
+    state.viewerId = null;
+    state.viewerDoc = null;
+    $('#viewerBody').classList.remove('out-left', 'out-right', 'in-from-left', 'in-from-right');
     $('#viewerBody').replaceChildren();
     document.body.style.overflow = '';
   }
@@ -1194,10 +1340,17 @@
       e.preventDefault();
       searchBox.focus();
       searchBox.select();
+    } else if ((e.key === '[' || e.key === ']') && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && !$('#viewer').hidden) {
+      e.preventDefault();
+      stepDocument(e.key === ']' ? 1 : -1);
     }
   });
 
-  window.addEventListener('hashchange', () => { state.navCount++; route(); });
+  window.addEventListener('hashchange', () => {
+    if (state.replacing) state.replacing = false; // a step to another document replaced the address: no new place in the history
+    else state.navCount++;
+    route();
+  });
 
   loadTree().catch(() => {});
   pollStatus();
