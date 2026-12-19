@@ -52,7 +52,7 @@
 - **Find** An opened document on mobile shows a purpose built the Find field at the top.
 - **Swipe** When zoomed out swipe left for the next, right for the previous document.
 - **Thumbnails** To help you get to what your looking for quicker at a glance.
-- **Multi-user Support** A proper login page instead of the browser's pop-up, one account for each person (so each has their own Recently viewed), sessions you can end from Settings, a lockout after wrong guesses, and optional two-step codes from an authenticator app. See [Signing in and going online](#signing-in-and-going-online).
+- **Authentication** Supports adding a user name and password and 2fa and declaring trusted proxies for safe external use.
 <br>
 
 ## Docker Compose
