@@ -805,8 +805,11 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
   inset: 0;
   z-index: 200;
   display: grid;
-  place-items: center;
+  place-items: start center;
+  /* Centred on the password step, then held there: the code step is shorter, and centring each would make the logo jump. */
   padding: 24px;
+  padding-top: max(24px, calc(50vh - 234px));
+  padding-top: max(24px, calc(50dvh - 234px));
   overflow-y: auto;
   background: var(--bg);
 }
