@@ -811,7 +811,7 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
   background: var(--bg);
 }
 .signin-card { width: min(380px, 100%); }
-.signin-brand { display: flex; flex-direction: column; align-items: center; gap: 26px; margin-bottom: 44px; color: var(--text); }
+.signin-brand { display: flex; flex-direction: column; align-items: center; gap: 31px; margin-bottom: 54px; color: var(--text); }
 .signin-brand .brand-mark { width: 70px; height: 88px; }
 .signin-brand .brand-word { display: block; width: min(250px, 100%); height: auto; aspect-ratio: 554 / 72; } /* shown on phones too, unlike the top bar */
 .signin-form { display: grid; gap: 16px; }
