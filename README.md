@@ -33,7 +33,7 @@
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/search-dark.png">
         <img src="docs/screenshots/search-light.png" alt="Search results with highlighted excerpts">
       </picture>
-      <br><sub>Search inside every page, scans included</sub>
+      <br><sub>Search every page, scans included</sub>
     </td>
     <td width="50%" align="center">
       <picture>
