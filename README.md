@@ -49,9 +49,9 @@
 - **Large File Support** Lexicon reads `.pdf`, `.docx` (Word), `.png`, `.jpg` / `.jpeg` and `.txt`.
 - **OCR Support** Pages without a text layer, and pictures of text, are read with Tesseract. Each page is saved as it finishes, so you can search a 400-page scan before it's done.
 - **Search** Results are show in a compact list as you type, pressing View shows a highlighted excerpts, jump to every page in that document that matches.
-- **Find** Open a document and use the Find box in the top bar, like Ctrl+F in a browser but one that works on a phone: every match on the pages is boxed, the box says which one you're on (`3/12`), and Enter or the arrows step through them. It matches what you type, ignoring capitals, inside words and across phrases. It also works on scans and pictures of text: Lexicon reads the page you're looking at to place the boxes. On a computer, Ctrl+F lands in the same box.
-- **Swipe** With a document open, swipe left for the next one and right for the previous one (on a computer, press `]` and `[`). It follows the list you opened the document from: the results of a search, the documents in a folder, or a row of cards. The bar says where you are, like `3 of 9`. Swiping is for Lexicon's own reader, ignores a sideways drag while you're zoomed in, and Close or Back still returns to the list.
-- **Thumbnails** Recently viewed is a row on the index, under the folders, with the documents you opened last. Without accounts it's kept in your browser; signed in, it follows you to every device. You can turn it off or clear it in Settings.
+- **Find** An opened document on mobile shows a purpose built the Find field at the top.
+- **Swipe** When zoomed out swipe left for the next, right for the previous document.
+- **Thumbnails** To help you get to what your looking for quicker at a glance.
 - **Multi-user Support** A proper login page instead of the browser's pop-up, one account for each person (so each has their own Recently viewed), sessions you can end from Settings, a lockout after wrong guesses, and optional two-step codes from an authenticator app. See [Signing in and going online](#signing-in-and-going-online).
 <br>
 
