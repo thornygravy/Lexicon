@@ -63,14 +63,21 @@ services:
   lexicon:
     image: ghcr.io/thornygravy/lexicon:latest
     container_name: lexicon
-    ports:
-      - 1776:1776
     environment:
       - PUID=1000
       - PGID=1000
+      # - LEXICON_TRUSTED_PROXIES=172.24.0.0,192.168.1.166
+      - LEXICON_COOKIE_SECURE=true
+      - LEXICON_USER=user
+      - LEXICON_PASSWORD=changeme
+      - LEXICON_OCR_LANGS=eng
+      - LEXICON_SCAN_INTERVAL=300 
+      - LEXICON_OCR_WORKERS=2
+    ports:
+      - 1776:1776
     volumes:
       - /appdata/lexicon/config:/config
-      - /path/to/manuals:/manuals:ro
+      - /srv/dev-disk-by-uuid-112cc43e-d1b4-4ada-8c5a-fb4203374c42/ORACLE/manuals:/manuals:ro
     restart: unless-stopped
 ```
 
