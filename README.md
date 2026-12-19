@@ -17,6 +17,7 @@
 <p align="center">
   That drawer full of manuals, but searchable. Helping you RTFM quick.
 </p>
+<br>
 
 <p align="center">
   <picture>
