@@ -348,7 +348,7 @@
     const every = interval ? `Lexicon checks for new files every ${interval >= 120 ? `${Math.round(interval / 60)} minutes` : `${interval} seconds`}, or you can` : 'You can';
     return el('div', { class: 'empty' },
       el('h1', null, 'Your index is empty'),
-      el('p', null, 'Put PDFs, Word files, images or text files in the folder you mounted at ', el('code', null, '/pdfs'), '. Subfolders become folders here.'),
+      el('p', null, 'Put PDFs, Word files, images or text files in the folder you mounted at ', el('code', null, (state.status && state.status.library) || '/manuals'), '. Subfolders become folders here.'),
       el('p', null, `${every} look for them now.`),
       el('button', { class: 'btn', type: 'button', onclick: rescan }, 'Look for files'));
   }

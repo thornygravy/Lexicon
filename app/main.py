@@ -188,6 +188,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "ocr_pages_left": totals["ocr_left"] if snap["ocr_enabled"] else 0,
             "revision": f"{totals['docs']}-{totals['latest']}",
             "scan_interval": settings.scan_interval,
+            "library": str(settings.library),
             **snap,
         }
 

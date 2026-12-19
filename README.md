@@ -89,6 +89,8 @@ The image is built and published automatically by GitHub Actions for `amd64` and
 docker compose pull && docker compose up -d
 ```
 
+**Coming from an older compose file?** It used port `8080` inside the container and a library mounted at `/pdfs`. Lexicon now defaults to `1776` and `/manuals`. Your `/pdfs` mount keeps working as it is, but the port needs one change: make the right side of your port mapping `1776` (for example `8484:1776`), or add `PORT=8080` under `environment` to keep it the way it was.
+
 Your index lives in `/config`, so an update keeps it. Besides `latest`, there are tags for each release (`1.2.3`, `1.2`) and for each commit (`sha-<short hash>`) if you want to pin a version.
 
 <p align="center">
@@ -122,7 +124,7 @@ Set these as environment variables.
 | `LEXICON_OCR_MIN_CHARS` | `25` | A PDF page with less text than this is treated as a scan and sent to OCR. (Pictures are always read. Word files only have empty pages read, and text files are never read with OCR.) |
 | `LEXICON_USER`, `LEXICON_PASSWORD` | unset | Set both to require a login (HTTP basic auth). |
 | `LEXICON_LOG_LEVEL` | `INFO` | `DEBUG` for more detail. |
-| `PORT` | `8080` | Port inside the container. |
+| `PORT` | `1776` | Port inside the container. |
 
 ### OCR languages
 

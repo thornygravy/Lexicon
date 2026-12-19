@@ -3,7 +3,7 @@ services:
     image: ghcr.io/thornygravy/lexicon:latest
     container_name: lexicon
     ports:
-      - 8484:8080              # change the left side if 8484 is taken
+      - 1776:1776              # change the left side if 1776 is taken
     environment:
       - PUID=1000               # run as this user and group (run `id` on the host to find yours)
       - PGID=1000
@@ -14,5 +14,5 @@ services:
       # - LEXICON_PASSWORD=change-me
     volumes:
       - /appdata/lexicon/config:/config   # search index and thumbnails. Safe to delete; Lexicon rebuilds it.
-      - /path/to/pdfs:/pdfs:ro    # your PDFs, Word files, images and text files. Read-only: Lexicon never changes them.
+      - /path/to/manuals:/manuals:ro    # your PDFs, Word files, images and text files. Read-only: Lexicon never changes them.
     restart: unless-stopped

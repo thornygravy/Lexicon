@@ -52,9 +52,22 @@ class Settings:
         return bool(self.user and self.password)
 
 
+def default_library(manuals: Path = Path("/manuals"), legacy: Path = Path("/pdfs")) -> Path:
+    """The folder documents are mounted at when LEXICON_LIBRARY isn't set: /manuals. Older setups mounted
+    theirs at /pdfs, so if nothing is at /manuals but something is at /pdfs, keep using that one."""
+
+    def has_files(folder: Path) -> bool:
+        try:
+            return any(folder.iterdir())
+        except OSError:
+            return False
+
+    return legacy if not has_files(manuals) and has_files(legacy) else manuals
+
+
 def load_settings() -> Settings:
     return Settings(
-        library=Path(os.environ.get("LEXICON_LIBRARY", "/pdfs")),
+        library=Path(os.environ.get("LEXICON_LIBRARY") or default_library()),
         config=Path(os.environ.get("LEXICON_CONFIG", "/config")),
         scan_interval=_env_int("LEXICON_SCAN_INTERVAL", 300),
         ocr_enabled=_env_bool("LEXICON_OCR", True),
