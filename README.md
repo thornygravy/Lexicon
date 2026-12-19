@@ -81,7 +81,7 @@ services:
     restart: unless-stopped
 ```
 
-Open <http://localhost:1776>. Your first scan starts right away. Documents appear as soon as their text is read, and scanned pages become searchable as OCR finishes them.
+Your scanning of '/manuals' starts right away. Documents appear as soon as they're finnished processing.
 
 Your index lives in `/config`, so an update keeps it. Besides `latest`, there are tags for each release (`1.2.3`, `1.2`) and for each commit (`sha-<short hash>`) if you want to pin a version.
 
