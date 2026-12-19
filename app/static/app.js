@@ -1433,7 +1433,6 @@
     const message = el('p', { class: 'form-note', role: 'alert' }, note);
     const submit = el('button', { class: 'btn btn-primary', type: 'submit' }, 'Sign in');
     const form = el('form', { class: 'signin-form' },
-      el('h1', null, 'Sign in'),
       field('Username', username),
       field('Password', password),
       message,
