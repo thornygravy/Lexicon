@@ -1461,11 +1461,10 @@
     const input = el('input', { class: 'input code', name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: '8', required: true });
     const label = el('span', null);
     const message = el('p', { class: 'form-note', role: 'alert' });
-    const submit = el('button', { class: 'btn btn-primary', type: 'submit' }, 'Sign in');
+    const submit = el('button', { class: 'btn btn-primary', type: 'submit' }, 'Submit');
     const swap = el('button', { class: 'link', type: 'button' });
     const back = el('button', { class: 'link', type: 'button' }, 'Back to sign in');
     const form = el('form', { class: 'signin-form' },
-      el('h1', null, 'Two-step sign-in'),
       el('label', { class: 'field' }, label, input),
       message,
       submit,
