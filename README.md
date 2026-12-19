@@ -83,7 +83,7 @@ services:
 <br>
 
 Your scanning of `/manuals` starts right away. Documents appear as soon as they're finnished processing.
-<br>
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-dark.png">
