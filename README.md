@@ -80,11 +80,10 @@ services:
       - /path/to/manuals:/manuals:ro
     restart: unless-stopped
 ```
+<br>
 
-Your scanning of '/manuals' starts right away. Documents appear as soon as they're finnished processing.
-
-Your index lives in `/config`, so an update keeps it. Besides `latest`, there are tags for each release (`1.2.3`, `1.2`) and for each commit (`sha-<short hash>`) if you want to pin a version.
-
+Your scanning of `/manuals` starts right away. Documents appear as soon as they're finnished processing.
+<br>
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-dark.png">
