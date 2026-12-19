@@ -75,16 +75,6 @@ services:
 
 Open <http://localhost:1776>. Your first scan starts right away. Documents appear as soon as their text is read, and scanned pages become searchable as OCR finishes them.
 
-### Updating
-
-```sh
-docker compose pull && docker compose up -d
-```
-
-**Coming from an older compose file?** It used port `8080` inside the container and a library mounted at `/pdfs`. Lexicon now defaults to `1776` and `/manuals`. Your `/pdfs` mount keeps working as it is, but the port needs one change: make the right side of your port mapping `1776` (for example `8484:1776`), or add `PORT=8080` under `environment` to keep it the way it was.
-
-**Already using `LEXICON_USER` and `LEXICON_PASSWORD`?** The browser's pop-up login is replaced by a sign-in page. The first time Lexicon starts, that user and password become your first account (an admin) and are stored in `/config`. After that, change the password in Settings: editing it in the compose file no longer does anything. Scripts that sent basic auth need to sign in through the page now.
-
 Your index lives in `/config`, so an update keeps it. Besides `latest`, there are tags for each release (`1.2.3`, `1.2`) and for each commit (`sha-<short hash>`) if you want to pin a version.
 
 <p align="center">
