@@ -1,12 +1,13 @@
 """Manage accounts from a terminal, for when you can't sign in.
 
-    docker exec -it -u lexicon lexicon python -m app.users list
-    docker exec -it -u lexicon lexicon python -m app.users add alex --admin
-    docker exec -it -u lexicon lexicon python -m app.users password alex
-    docker exec -it -u lexicon lexicon python -m app.users reset-two-step alex
-    docker exec -it -u lexicon lexicon python -m app.users remove alex
+    docker exec -it lexicon python -m app.users list
+    docker exec -it lexicon python -m app.users add alex --admin
+    docker exec -it lexicon python -m app.users password alex
+    docker exec -it lexicon python -m app.users reset-two-step alex
+    docker exec -it lexicon python -m app.users remove alex
+    docker exec -it lexicon python -m app.users remove alex --force   # the last admin: turns sign-in off
 
-Run it as the lexicon user (-u lexicon) so the database files keep the right owner.
+docker exec runs as root, so any database file this makes is handed back to the user Lexicon runs as.
 """
 
 from __future__ import annotations
@@ -50,9 +51,11 @@ def main(argv: list[str] | None = None) -> int:
     add.add_argument("username")
     add.add_argument("--admin", action="store_true", help="let it manage the other accounts")
     for name, text in (("password", "set a new password (signs that person out everywhere)"),
-                       ("reset-two-step", "turn off two-step sign-in, for a lost phone"),
-                       ("remove", "delete an account and its history")):
+                       ("reset-two-step", "turn off two-step sign-in, for a lost phone")):
         sub.add_parser(name, help=text).add_argument("username")
+    remove = sub.add_parser("remove", help="delete an account and its history")
+    remove.add_argument("username")
+    remove.add_argument("--force", action="store_true", help="even the last admin: with no accounts left, nobody has to sign in")
     args = parser.parse_args(argv)
 
     settings = load_settings()
@@ -85,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
             auth.revoke_all(row["id"])
             print(f"Turned off two-step sign-in for {row['username']}.")
         elif args.command == "remove":
-            auth.delete_user(row["id"])
+            auth.delete_user(row["id"], force=args.force)
             print(f"Removed {row['username']}.")
         return 0
     except AuthError as exc:

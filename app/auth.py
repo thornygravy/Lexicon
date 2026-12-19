@@ -304,11 +304,11 @@ class Auth:
         if disabled:
             self.revoke_all(user_id)
 
-    def delete_user(self, user_id: int) -> None:
+    def delete_user(self, user_id: int, force: bool = False) -> None:
         row = self.user(user_id)
         if not row:
             raise AuthError(404, "No such user.")
-        if row["is_admin"] and not row["disabled"] and not self._other_admins(user_id):
+        if not force and row["is_admin"] and not row["disabled"] and not self._other_admins(user_id):
             raise AuthError(400, "There has to be at least one admin who can sign in.")
         conn = self.db.conn()
         conn.execute("DELETE FROM users WHERE id=?", (user_id,))  # sessions, codes and history go with it

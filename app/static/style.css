@@ -794,3 +794,72 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- signing in and accounts ---------- */
+
+.booting .app { visibility: hidden; }
+.signing-in .app, .signing-in .viewer, .signing-in .scrim { visibility: hidden; }
+
+.signin {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  overflow-y: auto;
+  background: var(--bg);
+}
+.signin-card { width: min(380px, 100%); }
+.signin-brand { display: flex; align-items: center; justify-content: center; gap: 21px; margin-bottom: 40px; color: var(--text); }
+.signin-brand .brand-mark { width: 36px; height: 45px; }
+.signin-brand .brand-word { display: block; width: min(180px, 52vw); height: auto; aspect-ratio: 554 / 72; } /* shown on phones too, unlike the top bar */
+.signin-form { display: grid; gap: 16px; }
+.signin-form h1 { font-size: 26px; }
+.signin-form .btn { padding: 11px 13px; font-size: 16px; }
+.signin-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
+
+.field { display: grid; gap: 6px; font-size: 14px; }
+.field > span { color: var(--muted); }
+.input {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--raise);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 16px; /* anything smaller makes iPhones zoom in when the field is tapped */
+}
+.input:focus { outline: 2px solid var(--focus); outline-offset: 0; border-color: var(--focus); }
+.input.code { font-variant-numeric: tabular-nums; letter-spacing: .1em; }
+
+.btn-primary { background: var(--focus); border-color: var(--focus); color: var(--bg); font-weight: 600; }
+.btn-primary:hover { border-color: var(--focus); filter: brightness(1.08); }
+.signin .btn:disabled, .row-form .btn:disabled { opacity: .55; cursor: default; }
+
+.form-note { min-height: 1.4em; margin: 0; font-size: 14px; color: var(--warn); }
+.row-form .form-note:empty { display: none; }
+.link { padding: 4px 0; background: none; border: 0; color: var(--focus); font-size: 14px; text-align: left; }
+.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.row-form { display: grid; gap: 14px; max-width: 420px; padding: 4px 0 24px; }
+.row-form .row-help { max-width: none; margin: 0; }
+.row-form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.check { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.check input { width: 18px; height: 18px; margin: 0; accent-color: var(--focus); }
+
+.qr { justify-self: start; width: min(220px, 100%); padding: 10px; background: #fff; border-radius: 10px; line-height: 0; }
+.qr svg { display: block; width: 100%; height: auto; }
+.secret, .codes {
+  font: 15px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: var(--raise);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  user-select: all;
+}
+.secret { display: block; padding: 9px 12px; letter-spacing: .06em; overflow-wrap: anywhere; }
+.codes { display: grid; grid-template-columns: repeat(2, max-content); gap: 8px 32px; margin: 0; padding: 14px 16px; list-style: none; }
+
+.pill { display: inline-block; margin-left: 8px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 99px; color: var(--muted); font-size: 12px; font-weight: 500; vertical-align: 1px; }
+.row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.row .row-actions .btn { flex: none; }
+@media (max-width: 720px) { .row-actions { justify-content: flex-start; } }

@@ -8,6 +8,7 @@ a visitor, so a freshly exposed instance can't be claimed by whoever finds it fi
 from __future__ import annotations
 
 import logging
+import re
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -251,8 +252,12 @@ def mount(app: FastAPI, auth: Auth, settings: Settings) -> None:
 
         user = current(request)
         secret, uri = auth.begin_totp(user, body.password)
-        qr = segno.make(uri, error="m").svg_inline(scale=5, border=2, dark="#000000", light="#ffffff")
-        return {"secret": secret, "uri": uri, "qr": qr}
+        code = segno.make(uri, error="m")
+        width, height = code.symbol_size(scale=1, border=2)
+        picture = code.svg_inline(scale=1, border=2, dark="#000000", light="#ffffff")
+        # no fixed size: the page sets it, and the picture scales to fit
+        picture = re.sub(r'<svg width="\d+" height="\d+"', f'<svg viewBox="0 0 {width} {height}"', picture, count=1)
+        return {"secret": secret, "uri": uri, "qr": picture}
 
     @router.post("/auth/two-step/enable")
     def two_step_enable(body: Code, request: Request):

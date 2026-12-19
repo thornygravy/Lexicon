@@ -526,3 +526,10 @@ def test_the_command_line_helper(tmp_path, lib, monkeypatch, capsys):
     # and the account it made can sign in to the app
     with TestClient(create_app(settings_for(tmp_path, lib)), headers=CSRF) as c:
         assert c.post("/api/auth/login", json={"username": "alex", "password": "another passphrase"}).status_code == 200
+
+    # with --force the last admin goes too, and Lexicon is open again
+    assert run("remove", "alex", "--force")[0] == 0
+    assert "No accounts" in run("list")[1]
+    with TestClient(create_app(settings_for(tmp_path, lib))) as c:
+        assert c.get("/api/auth/state").json() == {"auth": False, "user": None}
+        assert c.get("/api/status").status_code == 200

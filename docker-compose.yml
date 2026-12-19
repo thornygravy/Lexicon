@@ -10,8 +10,11 @@ services:
       - LEXICON_OCR_LANGS=eng     # join several with +, e.g. eng+deu. Included: eng deu fra spa ita por nld pol rus
       - LEXICON_SCAN_INTERVAL=300 # seconds between checks for new files; 0 = only at startup and on Rescan
       - LEXICON_OCR_WORKERS=2     # documents read in parallel; each uses about one CPU core
-      # - LEXICON_USER=me         # set both to require a login. Skip them if a reverse proxy handles auth.
-      # - LEXICON_PASSWORD=change-me
+      # - LEXICON_USER=me         # set both to ask for a sign-in. They make the first account; add more people in Settings.
+      # - LEXICON_PASSWORD=change-me-please
+      # Reaching Lexicon over the internet? Read "Signing in and going online" in the README first. Then also:
+      # - LEXICON_TRUSTED_PROXIES=* # the proxy's address, or * if nothing else can reach this container
+      # - LEXICON_COOKIE_SECURE=true
     volumes:
       - /appdata/lexicon/config:/config   # search index and thumbnails. Safe to delete; Lexicon rebuilds it.
       - /path/to/manuals:/manuals:ro    # your PDFs, Word files, images and text files. Read-only: Lexicon never changes them.

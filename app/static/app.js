@@ -41,24 +41,49 @@
     remove(key) { try { localStorage.removeItem(key); } catch { /* private mode */ }},
   };
 
-  // Recently viewed: the ids of the documents opened in this browser, newest first. Switched off in Settings.
+  // Recently viewed: the documents opened lately, newest first. Without accounts the list is kept in this browser.
+  // Signed in, it lives on the server, so it follows the person from one device to the next. Switched off per device
+  // in Settings.
   const viewed = {
     max: 24,
+    synced: false,
+    cache: [],
     on: () => store.get('lexicon.history', 'yes') !== 'no',
-    ids() {
+    local() {
       try {
         const list = JSON.parse(store.get('lexicon.recent', '[]'));
         return Array.isArray(list) ? list.filter((n) => Number.isInteger(n)) : [];
       } catch { return []; }
     },
-    save(list) { store.set('lexicon.recent', JSON.stringify(list.slice(0, this.max))); },
+    ids() { return this.synced ? this.cache : this.local(); },
+    save(list) {
+      const next = list.slice(0, this.max);
+      if (this.synced) this.cache = next; else store.set('lexicon.recent', JSON.stringify(next));
+    },
     add(id) {
       const list = this.ids();
       if (!this.on() || list[0] === id) return false;
       this.save([id, ...list.filter((n) => n !== id)]);
+      if (this.synced) post('/api/me/viewed', { id }).catch(() => {});
       return true;
     },
-    clear() { store.remove('lexicon.recent'); },
+    clear() {
+      if (this.synced) { this.cache = []; api('/api/me/viewed', { method: 'DELETE' }).catch(() => {}); }
+      else store.remove('lexicon.recent');
+    },
+    // Fetch the person's list. The first time, a list this browser kept on its own is handed over.
+    async refresh() {
+      if (!this.synced) return;
+      try {
+        let ids = (await api('/api/me/viewed')).ids;
+        const own = this.local();
+        if (own.length) {
+          if (!ids.length) { await post('/api/me/viewed/import', { ids: own }); ids = (await api('/api/me/viewed')).ids; }
+          store.remove('lexicon.recent');
+        }
+        this.cache = ids;
+      } catch { /* keep what we had */ }
+    },
   };
 
   let toastTimer = null;
@@ -70,9 +95,14 @@
     toastTimer = setTimeout(() => box.classList.remove('show'), 1800);
   }
 
-  async function api(url, options) {
-    const res = await fetch(url, options);
+  // Everything that changes something carries a header only Lexicon's own page sends, which is how the server tells
+  // it from another site's form. A 401 means the session ended (or was never there): back to the sign-in screen.
+  async function api(url, options = {}) {
+    const { quiet, ...init } = options;
+    if (init.method && init.method !== 'GET') init.headers = { 'X-Lexicon-Request': '1', ...init.headers };
+    const res = await fetch(url, init);
     if (!res.ok) {
+      if (res.status === 401 && !quiet && state.auth && state.auth.auth) showSignIn();
       const err = new Error(`HTTP ${res.status}`);
       err.status = res.status;
       try { err.detail = (await res.json()).detail; } catch { /* no explanation sent */ }
@@ -80,6 +110,16 @@
     }
     return res.json();
   }
+
+  const post = (url, body, options = {}) => api(url, {
+    method: 'POST',
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    ...options,
+  });
+
+  // What went wrong, in words the server chose (or a plain fallback).
+  const why = (err) => (typeof err.detail === 'string' && err.detail) || (err.status ? 'That didn’t work. Check what you typed.' : 'Can’t reach the server.');
 
   const ICONS = {
     folder: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.2c0-.9.7-1.7 1.7-1.7h4l2 2.2h7.6c.9 0 1.7.8 1.7 1.7v7.9c0 .9-.8 1.7-1.7 1.7H5.2c-1 0-1.7-.8-1.7-1.7V7.2Z"/></svg>',
@@ -112,6 +152,8 @@
     stepIn: null,
     reader: null,        // the page reader's working parts while a document is open in it
     pollTimer: null,
+    auth: null,          // { auth, user } from the server: whether sign-in is on, and who this is
+    signIn: false,       // the sign-in screen is up
   };
 
   // What Settings changes. Everything lives in this browser (localStorage), so each device keeps its own,
@@ -250,8 +292,10 @@
 
   // A row of the documents opened lately, scrolling sideways. On a computer the arrows do the scrolling.
   async function recentlyViewed() {
+    if (!viewed.on()) return null;
+    await viewed.refresh();
     const ids = viewed.ids();
-    if (!viewed.on() || !ids.length) return null;
+    if (!ids.length) return null;
     let docs;
     try { docs = (await api(`/api/documents?ids=${ids.join(',')}`)).documents; } catch { return null; }
     if (docs.length !== ids.length) viewed.save(docs.map((d) => d.id)); // forget documents that were removed
@@ -357,7 +401,7 @@
 
   const panel = (title, ...children) => el('section', { class: 'panel' }, el('h2', null, title), ...children);
   const row = (title, help, control) => el('div', { class: 'row' },
-    el('div', { class: 'row-text' }, el('div', { class: 'row-title' }, title), help ? el('div', { class: 'row-help' }, help) : null),
+    el('div', { class: 'row-text' }, title ? el('div', { class: 'row-title' }, title) : null, help ? el('div', { class: 'row-help' }, help) : null),
     control);
 
   function segmented(label, options, current, onPick) {
@@ -409,8 +453,12 @@
   }
 
   async function buildSettings() {
-    const st = await api('/api/status');
+    const [st, who] = await Promise.all([api('/api/status'), api('/api/auth/state')]);
     state.status = st;
+    state.auth = who;
+    viewed.synced = !!who.auth;
+    if (viewed.synced) await viewed.refresh();
+    const people = who.auth && who.user.admin ? await usersPanel(who.user) : null;
 
     return el('div', { class: 'page settings' },
       el('div', { class: 'head' }, el('div', null,
@@ -430,7 +478,9 @@
         row('File type', 'Label each document PDF, DOCX, PNG and so on.',
           toggle('Show file type', store.get('lexicon.filetype', 'yes') !== 'no',
             (on) => remember('filetype', on ? 'yes' : 'no'))),
-        row('Recently viewed', 'Remember the documents you open and show them at the top of the index.',
+        row('Recently viewed', viewed.synced
+          ? 'Remember the documents you open and show them at the top of the index. Your list follows you to every device you sign in on, and this switch is for this device.'
+          : 'Remember the documents you open and show them at the top of the index.',
           toggle('Show recently viewed', viewed.on(), (on) => remember('history', on ? 'yes' : 'no')))),
 
       panel('Search',
@@ -450,8 +500,11 @@
         el('p', { class: 'row-help foot' }, 'To change how Lexicon scans or reads scans, edit your compose file and restart. ',
           el('a', { href: 'https://github.com/thornygravy/lexicon#configuration', target: '_blank', rel: 'noopener' }, 'What each option does'))),
 
+      who.auth ? accountPanel(who.user) : openPanel(),
+      people,
+
       panel('This device',
-        row('Clear recently viewed', 'Forget which documents you opened on this device. Nothing is deleted.', clearViewed()),
+        who.auth ? null : row('Clear recently viewed', 'Forget which documents you opened on this device. Nothing is deleted.', clearViewed()),
         row('Reset settings', 'Go back to the defaults on this device. Your files and index aren’t touched.',
           el('button', {
             class: 'btn',
@@ -702,7 +755,7 @@
     } catch {
       renderStatus(null);
     }
-    state.pollTimer = setTimeout(pollStatus, busy ? 2500 : 15000);
+    if (!state.signIn) state.pollTimer = setTimeout(pollStatus, busy ? 2500 : 15000);
   }
 
   async function rescan() {
@@ -1352,7 +1405,366 @@
     route();
   });
 
-  loadTree().catch(() => {});
-  pollStatus();
-  route();
+  // ---------------------------------------------------------------- signing in
+
+  const field = (label, input) => el('label', { class: 'field' }, el('span', null, label), input);
+
+  const brandLockup = () => el('div', { class: 'signin-brand', 'aria-label': 'Lexicon', role: 'img' },
+    el('span', { class: 'brand-mark' }), el('span', { class: 'brand-word' }));
+
+  function showSignIn() {
+    if (state.signIn) return;
+    state.signIn = true;
+    clearTimeout(state.pollTimer);
+    document.body.classList.remove('booting');
+    document.body.classList.add('signing-in');
+    const screen = el('div', { class: 'signin', id: 'signin' });
+    document.body.append(screen);
+    askPassword(screen);
+  }
+
+  // Reloading is the simplest way to start clean as the person who just signed in. The address stays, so a
+  // session that ran out while reading brings them back to the same document.
+  const finishSignIn = () => location.reload();
+
+  function askPassword(screen, note = '') {
+    const username = el('input', { class: 'input', name: 'username', autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', required: true });
+    const password = el('input', { class: 'input', name: 'password', type: 'password', autocomplete: 'current-password', required: true });
+    const message = el('p', { class: 'form-note', role: 'alert' }, note);
+    const submit = el('button', { class: 'btn btn-primary', type: 'submit' }, 'Sign in');
+    const form = el('form', { class: 'signin-form' },
+      el('h1', null, 'Sign in'),
+      field('Username', username),
+      field('Password', password),
+      message,
+      submit);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (submit.disabled) return;
+      submit.disabled = true;
+      message.textContent = '';
+      try {
+        const reply = await post('/api/auth/login', { username: username.value, password: password.value }, { quiet: true });
+        if (reply.needs_code) askCode(screen, reply.challenge); else finishSignIn();
+      } catch (err) {
+        message.textContent = why(err);
+        submit.disabled = false;
+        password.focus();
+        password.select();
+      }
+    });
+    screen.replaceChildren(el('div', { class: 'signin-card' }, brandLockup(), form));
+    username.focus();
+  }
+
+  function askCode(screen, challenge) {
+    let recovery = false;
+    const input = el('input', { class: 'input code', name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: '8', required: true });
+    const label = el('span', null);
+    const message = el('p', { class: 'form-note', role: 'alert' });
+    const submit = el('button', { class: 'btn btn-primary', type: 'submit' }, 'Sign in');
+    const swap = el('button', { class: 'link', type: 'button' });
+    const back = el('button', { class: 'link', type: 'button' }, 'Back to sign in');
+    const form = el('form', { class: 'signin-form' },
+      el('h1', null, 'Two-step sign-in'),
+      el('label', { class: 'field' }, label, input),
+      message,
+      submit,
+      el('div', { class: 'signin-links' }, swap, back));
+
+    const mode = () => {
+      label.textContent = recovery ? 'Recovery code' : 'Code from your authenticator app';
+      swap.textContent = recovery ? 'Use the authenticator app instead' : 'Use a recovery code instead';
+      input.inputMode = recovery ? 'text' : 'numeric';
+      input.maxLength = recovery ? 16 : 8;
+      input.autocomplete = recovery ? 'off' : 'one-time-code';
+      input.placeholder = recovery ? 'xxxxx-xxxxx' : '';
+      input.value = '';
+      input.focus();
+    };
+    const send = async () => {
+      if (submit.disabled) return;
+      submit.disabled = true;
+      message.textContent = '';
+      try {
+        await post('/api/auth/code', { challenge, code: input.value }, { quiet: true });
+        finishSignIn();
+      } catch (err) {
+        if (err.status === 401 && /timed out/i.test(err.detail || '')) { askPassword(screen, err.detail); return; }
+        message.textContent = why(err);
+        submit.disabled = false;
+        input.select();
+      }
+    };
+    form.addEventListener('submit', (e) => { e.preventDefault(); send(); });
+    input.addEventListener('input', () => { if (!recovery && /^\d{6}$/.test(input.value.replace(/\s/g, ''))) send(); });
+    swap.addEventListener('click', () => { recovery = !recovery; mode(); });
+    back.addEventListener('click', () => askPassword(screen));
+    screen.replaceChildren(el('div', { class: 'signin-card' }, brandLockup(), form));
+    mode();
+  }
+
+  async function signOut() {
+    try { await post('/api/auth/logout', undefined, { quiet: true }); } catch { /* the cookie is cleared by the next sign-in anyway */ }
+    try { sessionStorage.removeItem(NAV_KEY); } catch { /* private mode */ }
+    history.replaceState(null, '', location.pathname);
+    location.reload();
+  }
+
+  // ---------------------------------------------------------------- accounts, in Settings
+
+  function ago(seconds) {
+    const diff = Math.max(0, Date.now() / 1000 - seconds);
+    if (diff < 90) return 'just now';
+    if (diff < 5400) return `${Math.round(diff / 60)} minutes ago`;
+    if (diff < 129600) return `${Math.round(diff / 3600)} hours ago`;
+    if (diff < 5184000) return `${Math.round(diff / 86400)} days ago`;
+    return `on ${new Date(seconds * 1000).toLocaleDateString()}`;
+  }
+
+  const redoSettings = () => render(state.view, { keepScroll: true });
+
+  // A small form that opens under a row of Settings (and closes again on a second press). Fields are
+  // { name, label, type, autocomplete, inputmode, max }; run() gets the values and does the work.
+  function openForm(host, { intro, fields, submitText, run }) {
+    const existing = host.nextElementSibling;
+    if (existing && existing.classList.contains('row-form')) { existing.remove(); return; }
+    $$('.row-form').forEach((f) => f.remove());
+    const inputs = fields.map((f) => el('input', {
+      class: f.type === 'checkbox' ? null : 'input', type: f.type || 'text', name: f.name, autocomplete: f.autocomplete || 'off',
+      inputmode: f.inputmode, autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: f.max,
+      required: f.type === 'checkbox' ? null : true,
+    }));
+    const message = el('p', { class: 'form-note', role: 'alert' });
+    const go = el('button', { class: 'btn btn-primary', type: 'submit' }, submitText);
+    const cancel = el('button', { class: 'btn', type: 'button' }, 'Cancel');
+    const form = el('form', { class: 'row-form' },
+      intro ? el('p', { class: 'row-help' }, intro) : null,
+      fields.map((f, i) => (f.type === 'checkbox'
+        ? el('label', { class: 'check' }, inputs[i], el('span', null, f.label))
+        : field(f.label, inputs[i]))),
+      message,
+      el('div', { class: 'row-form-actions' }, go, cancel));
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      go.disabled = true;
+      message.textContent = '';
+      try {
+        const values = Object.fromEntries(fields.map((f, i) => [f.name, f.type === 'checkbox' ? inputs[i].checked : inputs[i].value]));
+        await run(values, form);
+      } catch (err) {
+        message.textContent = why(err);
+        go.disabled = false;
+      }
+    });
+    cancel.addEventListener('click', () => form.remove());
+    host.after(form);
+    inputs[0].focus();
+  }
+
+  // A button that asks a second time before doing something that can't be undone.
+  function sureButton(text, sure, action) {
+    const button = el('button', { class: 'btn btn-small', type: 'button' }, text);
+    let timer = null;
+    const reset = () => { clearTimeout(timer); delete button.dataset.armed; button.textContent = text; };
+    button.addEventListener('click', async () => {
+      if (!button.dataset.armed) { button.dataset.armed = '1'; button.textContent = sure; timer = setTimeout(reset, 4000); return; }
+      reset();
+      button.disabled = true;
+      try { await action(); } catch (err) { toast(why(err)); button.disabled = false; }
+    });
+    return button;
+  }
+
+  function showCodes(host, codes) {
+    $$('.row-form').forEach((f) => f.remove());
+    const list = el('ul', { class: 'codes' }, codes.map((c) => el('li', null, c)));
+    const copy = el('button', { class: 'btn', type: 'button' }, 'Copy');
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(codes.join('\n')); toast('Copied'); } catch { toast('Select the codes and copy them'); }
+    });
+    const done = el('button', { class: 'btn btn-primary', type: 'button' }, 'I’ve saved them');
+    done.addEventListener('click', redoSettings);
+    host.after(el('div', { class: 'row-form' },
+      el('p', { class: 'row-help' }, 'Keep these recovery codes somewhere safe, such as a password manager. If you lose your phone, each one signs you in once. They won’t be shown again.'),
+      list,
+      el('div', { class: 'row-form-actions' }, copy, done)));
+  }
+
+  function setUpTwoStep(host) {
+    openForm(host, {
+      intro: 'Enter your password to begin.',
+      fields: [{ name: 'password', label: 'Password', type: 'password', autocomplete: 'current-password' }],
+      submitText: 'Continue',
+      run: async ({ password }, form) => {
+        const start = await post('/api/auth/two-step/start', { password });
+        const code = el('input', { class: 'input code', name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '8', required: true });
+        const message = el('p', { class: 'form-note', role: 'alert' });
+        const go = el('button', { class: 'btn btn-primary', type: 'submit' }, 'Turn on');
+        const cancel = el('button', { class: 'btn', type: 'button' }, 'Cancel');
+        const next = el('form', { class: 'row-form' },
+          el('p', { class: 'row-help' }, 'Scan this with an authenticator app, such as Aegis, 1Password, Google Authenticator or Authy.'),
+          el('div', { class: 'qr', html: start.qr, role: 'img', 'aria-label': 'QR code to scan with your authenticator app' }),
+          el('p', { class: 'row-help' }, 'Can’t scan it? Type this key into the app instead:'),
+          el('code', { class: 'secret' }, start.secret.replace(/(.{4})/g, '$1 ').trim()),
+          field('Then enter the 6-digit code the app shows', code),
+          message,
+          el('div', { class: 'row-form-actions' }, go, cancel));
+        next.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          go.disabled = true;
+          message.textContent = '';
+          try {
+            const done = await post('/api/auth/two-step/enable', { code: code.value });
+            next.remove();
+            showCodes(host, done.recovery_codes);
+          } catch (err) {
+            message.textContent = why(err);
+            go.disabled = false;
+          }
+        });
+        cancel.addEventListener('click', () => next.remove());
+        form.replaceWith(next);
+        code.focus();
+      },
+    });
+  }
+
+  function accountPanel(me) {
+    const rows = [];
+    const signedAs = row(`Signed in as ${me.username}`, me.admin ? 'An admin: you can add people and manage their access below.' : 'Your Recently viewed follows you to every device you sign in on.',
+      el('button', { class: 'btn', type: 'button', onclick: signOut }, 'Sign out'));
+    rows.push(signedAs);
+
+    const passwordRow = row('Password', 'Changing it signs you out on every other device.',
+      el('button', { class: 'btn', type: 'button' }, 'Change'));
+    $('button', passwordRow).addEventListener('click', () => openForm(passwordRow, {
+      fields: [
+        { name: 'current', label: 'Current password', type: 'password', autocomplete: 'current-password' },
+        { name: 'new', label: 'New password', type: 'password', autocomplete: 'new-password', max: 256 },
+        { name: 'again', label: 'New password again', type: 'password', autocomplete: 'new-password', max: 256 },
+      ],
+      submitText: 'Change password',
+      run: async (v) => {
+        if (v.new !== v.again) throw Object.assign(new Error('mismatch'), { detail: 'The two new passwords don’t match.' });
+        await post('/api/auth/password', { current: v.current, new: v.new });
+        toast('Password changed');
+        redoSettings();
+      },
+    }));
+    rows.push(passwordRow);
+
+    if (me.two_step) {
+      const offRow = row('Two-step sign-in is on', 'Signing in also asks for a code from your authenticator app.',
+        el('button', { class: 'btn', type: 'button' }, 'Turn off'));
+      $('button', offRow).addEventListener('click', () => openForm(offRow, {
+        fields: [
+          { name: 'password', label: 'Password', type: 'password', autocomplete: 'current-password' },
+          { name: 'code', label: 'Code from your app, or a recovery code', autocomplete: 'one-time-code', max: 16 },
+        ],
+        submitText: 'Turn off',
+        run: async (v) => { await post('/api/auth/two-step/disable', v); toast('Two-step sign-in is off'); redoSettings(); },
+      }));
+      rows.push(offRow);
+
+      const codesRow = row('Recovery codes', `${plural(me.recovery_left, 'code')} left. Each signs you in once if you can’t use your app.`,
+        el('button', { class: 'btn', type: 'button' }, 'Get new codes'));
+      $('button', codesRow).addEventListener('click', () => openForm(codesRow, {
+        intro: 'New codes replace the ones you have now.',
+        fields: [
+          { name: 'password', label: 'Password', type: 'password', autocomplete: 'current-password' },
+          { name: 'code', label: 'Code from your app, or a recovery code', autocomplete: 'one-time-code', max: 16 },
+        ],
+        submitText: 'Get new codes',
+        run: async (v) => { const r = await post('/api/auth/two-step/codes', v); showCodes(codesRow, r.recovery_codes); },
+      }));
+      rows.push(codesRow);
+    } else {
+      const onRow = row('Two-step sign-in', 'Also ask for a code from an authenticator app when you sign in. Worth turning on if Lexicon is reachable from the internet.',
+        el('button', { class: 'btn', type: 'button' }, 'Set up'));
+      $('button', onRow).addEventListener('click', () => setUpTwoStep(onRow));
+      rows.push(onRow);
+    }
+
+    if (me.devices > 1) {
+      rows.push(row(`Signed in on ${me.devices} devices`, 'Sign out everywhere except here, for a lost phone or a shared computer.',
+        el('button', { class: 'btn', type: 'button', onclick: async () => {
+          try { const r = await post('/api/auth/logout-others'); toast(`Signed out ${plural(r.signed_out, 'device')}`); redoSettings(); } catch (err) { toast(why(err)); }
+        } }, 'Sign out others')));
+    }
+    rows.push(row('Clear recently viewed', 'Forget the documents you opened, on every device you sign in on. Nothing is deleted.', clearViewed()));
+    return panel('Account', ...rows);
+  }
+
+  async function usersPanel(me) {
+    const { users } = await api('/api/users');
+    const rows = users.map((u) => {
+      const isMe = u.id === me.id;
+      const tags = [u.admin && 'Admin', u.two_step && 'Two-step', u.disabled && 'Disabled'].filter(Boolean);
+      const holder = row(null, null, null);
+      const title = el('div', { class: 'row-title' }, u.username, isMe ? el('span', { class: 'pill' }, 'You') : null, tags.map((t) => el('span', { class: 'pill' }, t)));
+      const seen = u.last_seen ? `Last active ${ago(u.last_seen)}` : 'Never signed in';
+      holder.firstChild.replaceChildren(title, el('div', { class: 'row-help' }, seen));
+      if (!isMe) {
+        const act = (call) => async () => { await call(); redoSettings(); };
+        const reset = el('button', { class: 'btn btn-small', type: 'button' }, 'New password');
+        reset.addEventListener('click', () => openForm(holder, {
+          intro: `Set a new password for ${u.username}. It signs them out everywhere.`,
+          fields: [{ name: 'password', label: 'New password', type: 'password', autocomplete: 'new-password', max: 256 }],
+          submitText: 'Set password',
+          run: async (v) => { await post(`/api/users/${u.id}/password`, v); toast('Password set'); redoSettings(); },
+        }));
+        const buttons = [
+          reset,
+          u.two_step ? sureButton('Turn off two-step', 'Sure?', act(() => post(`/api/users/${u.id}/reset-two-step`))) : null,
+          el('button', { class: 'btn btn-small', type: 'button', onclick: async () => {
+            try { await api(`/api/users/${u.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin: !u.admin }) }); redoSettings(); } catch (err) { toast(why(err)); }
+          } }, u.admin ? 'Remove admin' : 'Make admin'),
+          el('button', { class: 'btn btn-small', type: 'button', onclick: async () => {
+            try { await api(`/api/users/${u.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ disabled: !u.disabled }) }); redoSettings(); } catch (err) { toast(why(err)); }
+          } }, u.disabled ? 'Allow' : 'Block'),
+          sureButton('Remove', 'Remove them?', act(() => api(`/api/users/${u.id}`, { method: 'DELETE' }))),
+        ].filter(Boolean);
+        holder.append(el('div', { class: 'row-actions' }, buttons));
+      }
+      return holder;
+    });
+    const addRow = row('Add a person', 'They sign in with the username and password you choose here, and can change the password themselves.',
+      el('button', { class: 'btn', type: 'button' }, 'Add'));
+    $('button', addRow).addEventListener('click', () => openForm(addRow, {
+      fields: [
+        { name: 'username', label: 'Username', autocomplete: 'off', max: 64 },
+        { name: 'password', label: 'Password', type: 'password', autocomplete: 'new-password', max: 256 },
+        { name: 'admin', label: 'Can manage the other people', type: 'checkbox' },
+      ],
+      submitText: 'Add person',
+      run: async (v) => { await post('/api/users', v); toast(`Added ${v.username}`); redoSettings(); },
+    }));
+    return panel('People', ...rows, addRow);
+  }
+
+  function openPanel() {
+    return panel('Sign-in',
+      row('Nobody has to sign in',
+        'Anyone who can open this address can read your library. To ask for a sign-in, add LEXICON_USER and LEXICON_PASSWORD to your compose file and restart. That makes the first account. After that you can add more people here, each with their own Recently viewed that follows them between devices.',
+        null),
+      el('p', { class: 'row-help foot' }, 'Do this before you put Lexicon on the internet. ',
+        el('a', { href: 'https://github.com/thornygravy/lexicon#signing-in-and-going-online', target: '_blank', rel: 'noopener' }, 'How to set it up safely')));
+  }
+
+  // ---------------------------------------------------------------- start
+
+  async function boot() {
+    let who = null;
+    try { who = await (await fetch('/api/auth/state')).json(); } catch { /* the server is down: the page says so */ }
+    state.auth = who;
+    if (who && who.auth && !who.user) { showSignIn(); return; }
+    viewed.synced = !!(who && who.auth);
+    document.body.classList.remove('booting');
+    loadTree().catch(() => {});
+    pollStatus();
+    route();
+  }
+
+  boot();
 })();
