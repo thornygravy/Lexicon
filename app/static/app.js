@@ -209,7 +209,9 @@
     }
     closeViewerUI();
     const searchBox = $('#q');
-    if (r.name === 'search') searchBox.value = r.q;
+    // The page only fills the box when the address and the box disagree (back button, a link). Searching runs on the
+    // trimmed text, so writing it back while someone is typing would eat the space they just typed.
+    if (r.name === 'search') { if (searchBox.value.trim() !== r.q) searchBox.value = r.q; }
     else if (document.activeElement !== searchBox) searchBox.value = '';
     state.view = r;
     const shelfChanged = state.viewedChanged && r.name === 'browse' && r.path === '';
