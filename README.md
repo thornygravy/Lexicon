@@ -12,7 +12,7 @@
   </picture>
 </h1>
 
-<h3 align="center">Selfhosted Digital Manuals Library.</h3>
+<h3 align="center">Selfhosted Digital Manuals Library</h3>
 
 <p align="center">
   That drawer full of manuals, but searchable. Helping you RTFM quick.
