@@ -285,7 +285,7 @@ mark {
 .side-foot .status { flex: 1 1 100%; }
 .side-foot .btn { margin-right: auto; }
 .side-foot .icon-btn { width: 36px; height: 36px; }
-.icon-btn.is-current { color: var(--text); background: var(--raise); }
+.icon-btn.is-current { color: var(--focus); background: var(--raise); }
 .status { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .status > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status.is-warn { color: var(--warn); }
@@ -358,7 +358,7 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
   border-radius: 10px;
 }
 .folder:hover { background: var(--raise); border-color: var(--focus); }
-.folder svg { flex: none; color: var(--faint); }
+.folder svg { flex: none; color: var(--focus); }
 .folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 32px 22px; }
