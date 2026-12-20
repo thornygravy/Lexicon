@@ -103,7 +103,7 @@ mark {
   gap: 18px;
   padding: 10px 20px;
   background: var(--panel);
-  border-bottom: 1px solid #6f7b99;
+  border-bottom: 2px solid #8694b5;
 }
 
 .brand {
