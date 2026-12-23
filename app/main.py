@@ -80,7 +80,7 @@ def doc_json(row) -> dict:
         "error": row["error"],
         "added_at": row["added_at"],
         "modified": row["mtime_ns"] // 1_000_000_000,
-        "thumb": f"/api/documents/{row['id']}/thumb?v={indexed}" if indexed and row["status"] != "error" else None,
+        "thumb": f"api/documents/{row['id']}/thumb?v={indexed}" if indexed and row["status"] != "error" else None,
     }
 
 
@@ -139,7 +139,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # the new one. Browsers hold on to a favicon far longer than to anything else.
         page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
         for name in ("app.js", "style.css", "favicon-light.png", "favicon-dark.png", "apple-touch-icon.png"):
-            page = page.replace(f"/static/{name}", f"/static/{name}?v={_asset_stamp(name)}")
+            page = page.replace(f'"static/{name}"', f'"static/{name}?v={_asset_stamp(name)}"')
         return Response(page, media_type="text/html; charset=utf-8", headers={**NO_CACHE, "Content-Security-Policy": content_security_policy(page)})
 
     app.mount("/static", StaticFilesNoCache(directory=STATIC_DIR), name="static")

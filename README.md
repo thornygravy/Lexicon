@@ -99,6 +99,7 @@ Your scanning of `/manuals` starts right away. Documents appear as soon as they'
 - **Scanning is a periodic check, not a file watcher,** so it works on NFS and SMB shares. Press **Rescan** in the sidebar to check immediately.
 - **Safe against a missing mount.** If the library folder is empty or unreadable on a scan, Lexicon keeps the existing index instead of wiping it.
 - **It can live on your home screen.** On an iPhone use Share → Add to Home Screen, on Android use the browser menu → Install app. Lexicon then opens full screen with its own icon and no browser toolbar. If you use sign-in, you sign in once more there, because a home-screen app keeps its own session apart from the browser.
+- **It works under a path.** Every address in the page is relative, so a proxy can serve Lexicon at something like `https://example.com/manuals/` (keep the trailing slash), or behind Home Assistant's ingress at `/api/hassio_ingress/<token>/`. Lexicon's sign-in is separate from Home Assistant's. If you only reach it through Home Assistant and nothing else can reach Lexicon's port, you can leave sign-in off.
 - Hidden files and folders (starting with `.`) and system folders like `@eaDir` and `#recycle` are skipped. Symlinked folders are not followed.
 
 ## Configuration

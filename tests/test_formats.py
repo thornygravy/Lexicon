@@ -243,7 +243,7 @@ def test_layout_lists_page_sizes_compactly(client):
 def test_stylesheet_and_script_are_revalidated_and_versioned(client):
     page = client.get("/")
     assert page.headers["cache-control"] == "no-cache"
-    assert "/static/app.js?v=" in page.text and "/static/style.css?v=" in page.text
+    assert '"static/app.js?v=' in page.text and '"static/style.css?v=' in page.text
     for asset in ("/static/app.js", "/static/style.css"):
         r = client.get(asset)
         assert r.headers["cache-control"] == "no-cache"

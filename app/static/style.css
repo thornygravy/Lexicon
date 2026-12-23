@@ -130,14 +130,14 @@ mark {
 .brand-mark {
   width: 24px;
   height: 30px;
-  -webkit-mask-image: url(/static/logo-mark.png);
-  mask-image: url(/static/logo-mark.png);
+  -webkit-mask-image: url(logo-mark.png);
+  mask-image: url(logo-mark.png);
 }
 .brand-word {
   width: 120px;
   height: 15.6px; /* the lettering's own shape, 554 x 72 */
-  -webkit-mask-image: url(/static/logo-word.png);
-  mask-image: url(/static/logo-word.png);
+  -webkit-mask-image: url(logo-word.png);
+  mask-image: url(logo-word.png);
 }
 
 .icon-btn {

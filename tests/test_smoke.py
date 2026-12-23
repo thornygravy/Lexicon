@@ -9,6 +9,7 @@ import re
 import shutil
 import time
 from pathlib import Path
+from urllib.parse import urljoin
 
 import pymupdf
 import pytest
@@ -100,17 +101,49 @@ def titles(documents: list[dict]) -> list[str]:
     return [d["title"] for d in documents]
 
 
+def test_works_under_a_path_prefix(client):
+    """Home Assistant's ingress (and other proxies) serve Lexicon under a path such as /api/hassio_ingress/<token>/
+    and strip it before the request arrives. Anything the page asks for with a leading slash would go to the proxy's
+    own root instead, so every address has to be relative: the page, its script and styles, the manifest, the
+    thumbnails the server hands out."""
+    base = "http://testserver/api/hassio_ingress/abc123/"
+
+    def via_proxy(url):
+        assert url.startswith(base), f"{url} would leave the prefix and hit the proxy's own root"
+        return client.get("/" + url[len(base):])
+
+    page = client.get("/").text
+    for ref in re.findall(r'(?:href|src)="([^"#][^"]*)"', page):
+        assert via_proxy(urljoin(base, ref)).status_code == 200, ref
+    css_at = urljoin(base, "static/style.css")
+    files = [r.strip("'\"") for r in re.findall(r"url\(([^)]+)\)", client.get("/static/style.css").text)]
+    files = [r for r in files if not r.startswith("data:")]  # inline images are not files
+    assert files, "expected the logo masks"
+    for ref in files:
+        assert via_proxy(urljoin(css_at, ref)).status_code == 200, ref
+    manifest_at = urljoin(base, "static/manifest.webmanifest")
+    manifest = via_proxy(manifest_at).json()
+    assert urljoin(manifest_at, manifest["start_url"]) == base and urljoin(manifest_at, manifest["scope"]) == base
+    for icon in manifest["icons"]:
+        assert via_proxy(urljoin(manifest_at, icon["src"])).status_code == 200, icon["src"]
+    # the script's own requests, and the thumbnail addresses the server returns
+    script = client.get("/static/app.js").text
+    assert not re.findall(r"""['"`]/(?:api|static|healthz)\b""", script)
+    doc = client.get("/api/browse", params={"path": "Recipes"}).json()["documents"][0]
+    assert via_proxy(urljoin(base, doc["thumb"])).headers["content-type"] == "image/jpeg"
+
+
 def test_can_be_added_to_the_home_screen_as_an_app(client):
     page = client.get("/").text
-    assert 'rel="manifest" href="/static/manifest.webmanifest"' in page
+    assert 'rel="manifest" href="static/manifest.webmanifest"' in page
     assert 'name="apple-mobile-web-app-capable" content="yes"' in page
     r = client.get("/static/manifest.webmanifest")
     assert r.status_code == 200 and "json" in r.headers["content-type"]
     manifest = r.json()
-    assert manifest["display"] == "standalone" and manifest["start_url"] == "/" and manifest["name"] == "Lexicon"
+    assert manifest["display"] == "standalone" and manifest["start_url"] == "../" and manifest["name"] == "Lexicon"
     sizes = set()
     for icon in manifest["icons"]:
-        got = client.get(icon["src"])
+        got = client.get(urljoin("/static/manifest.webmanifest", icon["src"]))  # icon addresses are relative to the manifest
         assert got.status_code == 200 and got.headers["content-type"] == "image/png", icon["src"]
         sizes.add(icon["sizes"])
     assert {"192x192", "512x512"} <= sizes
@@ -335,9 +368,11 @@ def test_web_ui_is_served(client):
         assert client.get(asset).status_code == 200, asset
     # every file the page and stylesheet point at (icons, the logo mask) must actually be served
     css = client.get("/static/style.css").text
-    referenced = {u.split("?")[0] for u in re.findall(r'(?:href|src)="(/static/[^"]+)"', page.text) + re.findall(r"url\((/static/[^)]+)\)", css)}
+    # (written without a leading slash, so they also work when Lexicon sits under a path like Home Assistant's ingress)
+    referenced = {"/" + u.split("?")[0] for u in re.findall(r'(?:href|src)="(static/[^"]+)"', page.text)}
+    referenced |= {"/static/" + u for u in re.findall(r"url\(([^)/]+)\)", css)}
     # the tab icons carry a version, so an old copy kept by the browser is not reused
-    assert re.search(r'href="/static/favicon-dark\.png\?v=\w+"', page.text) and re.search(r'href="/static/apple-touch-icon\.png\?v=\w+"', page.text)
+    assert re.search(r'href="static/favicon-dark\.png\?v=\w+"', page.text) and re.search(r'href="static/apple-touch-icon\.png\?v=\w+"', page.text)
     assert {"/static/favicon-light.png", "/static/favicon-dark.png", "/static/apple-touch-icon.png", "/static/logo-mark.png"} <= referenced
     for asset in sorted(referenced):
         r = client.get(asset)

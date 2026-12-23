@@ -64,21 +64,21 @@
       const list = this.ids();
       if (!this.on() || list[0] === id) return false;
       this.save([id, ...list.filter((n) => n !== id)]);
-      if (this.synced) post('/api/me/viewed', { id }).catch(() => {});
+      if (this.synced) post('api/me/viewed', { id }).catch(() => {});
       return true;
     },
     clear() {
-      if (this.synced) { this.cache = []; api('/api/me/viewed', { method: 'DELETE' }).catch(() => {}); }
+      if (this.synced) { this.cache = []; api('api/me/viewed', { method: 'DELETE' }).catch(() => {}); }
       else store.remove('lexicon.recent');
     },
     // Fetch the person's list. The first time, a list this browser kept on its own is handed over.
     async refresh() {
       if (!this.synced) return;
       try {
-        let ids = (await api('/api/me/viewed')).ids;
+        let ids = (await api('api/me/viewed')).ids;
         const own = this.local();
         if (own.length) {
-          if (!ids.length) { await post('/api/me/viewed/import', { ids: own }); ids = (await api('/api/me/viewed')).ids; }
+          if (!ids.length) { await post('api/me/viewed/import', { ids: own }); ids = (await api('api/me/viewed')).ids; }
           store.remove('lexicon.recent');
         }
         this.cache = ids;
@@ -299,7 +299,7 @@
     const ids = viewed.ids();
     if (!ids.length) return null;
     let docs;
-    try { docs = (await api(`/api/documents?ids=${ids.join(',')}`)).documents; } catch { return null; }
+    try { docs = (await api(`api/documents?ids=${ids.join(',')}`)).documents; } catch { return null; }
     if (docs.length !== ids.length) viewed.save(docs.map((d) => d.id)); // forget documents that were removed
     docs = docs.slice(0, 12);
     if (!docs.length) return null;
@@ -327,7 +327,7 @@
 
   async function buildBrowse({ path }) {
     state.lastFolder = path;
-    const data = await api(`/api/browse?path=${enc(path)}&sort=${state.sort}&order=${state.order}`);
+    const data = await api(`api/browse?path=${enc(path)}&sort=${state.sort}&order=${state.order}`);
     const atRoot = path === '';
     const page = el('div', { class: 'page' });
 
@@ -372,7 +372,7 @@
 
     let showedRecent = false;
     if (atRoot && data.total >= 6) {
-      const recent = await api('/api/recent?limit=12');
+      const recent = await api('api/recent?limit=12');
       if (recent.documents.length) {
         showedRecent = true;
         page.append(el('h2', null, 'Recently added'), el('div', { class: 'grid' }, recent.documents.map(docCard)));
@@ -455,7 +455,7 @@
   }
 
   async function buildSettings() {
-    const [st, who] = await Promise.all([api('/api/status'), api('/api/auth/state')]);
+    const [st, who] = await Promise.all([api('api/status'), api('api/auth/state')]);
     state.status = st;
     state.auth = who;
     viewed.synced = !!who.auth;
@@ -527,7 +527,7 @@
   async function buildSearch({ q, folder }) {
     const page = el('div', { class: 'page' });
     const scopeFolder = folder || state.lastFolder;
-    const first = await api(`/api/search?q=${enc(q)}&folder=${enc(folder)}&limit=30&offset=0`);
+    const first = await api(`api/search?q=${enc(q)}&folder=${enc(folder)}&limit=30&offset=0`);
 
     const head = el('div', null,
       el('h1', null, `“${q}”`),
@@ -557,7 +557,7 @@
       const wrap = el('div', { class: 'load-more' }, button);
       button.addEventListener('click', async () => {
         button.disabled = true;
-        const next = await api(`/api/search?q=${enc(q)}&folder=${enc(folder)}&limit=30&offset=${offset}`);
+        const next = await api(`api/search?q=${enc(q)}&folder=${enc(folder)}&limit=30&offset=${offset}`);
         next.results.forEach((r) => list.append(resultItem(r, q)));
         offset += next.results.length;
         if (offset >= first.total) wrap.remove(); else button.disabled = false;
@@ -598,7 +598,7 @@
       let expanded = false;
       more.addEventListener('click', async () => {
         if (!expanded) {
-          const data = await api(`/api/documents/${doc.id}/matches?q=${enc(q)}`);
+          const data = await api(`api/documents/${doc.id}/matches?q=${enc(q)}`);
           excerpts.replaceChildren(...data.pages.map((p) => excerpt(p.page, p.snippet, hashes.doc(doc.id, p.page, q))));
           more.textContent = 'Show fewer pages';
         } else {
@@ -659,7 +659,7 @@
   // ---------------------------------------------------------------- folder tree
 
   async function loadTree() {
-    state.tree = await api('/api/folders');
+    state.tree = await api('api/folders');
     renderTree();
   }
 
@@ -744,7 +744,7 @@
     clearTimeout(state.pollTimer);
     let busy = false;
     try {
-      const s = await api('/api/status');
+      const s = await api('api/status');
       state.status = s;
       renderStatus(s);
       busy = !!(s.scanning || s.queued || s.ocr_pages_left);
@@ -761,7 +761,7 @@
   }
 
   async function rescan() {
-    try { await api('/api/scan', { method: 'POST' }); } catch { /* status line shows the problem */ }
+    try { await api('api/scan', { method: 'POST' }); } catch { /* status line shows the problem */ }
     setTimeout(pollStatus, 400);
   }
   $('#rescan').addEventListener('click', rescan);
@@ -825,7 +825,7 @@
   async function ensureNeighbours(doc, key) {
     if (state.nav && state.nav.items.some((it) => it.id === doc.id)) return;
     try {
-      const data = await api(`/api/browse?path=${enc(doc.folder || '')}&sort=${state.sort}&order=${state.order}`);
+      const data = await api(`api/browse?path=${enc(doc.folder || '')}&sort=${state.sort}&order=${state.order}`);
       if (state.viewerKey !== key) return;
       state.nav = data.documents.length > 1 ? { q: '', items: data.documents.map((d) => ({ id: d.id, page: 1 })) } : null;
       saveNav();
@@ -924,7 +924,7 @@
   }
 
   async function mountReader(body, doc, startPage, q, key) {
-    const layout = await api(`/api/documents/${doc.id}/layout`);
+    const layout = await api(`api/documents/${doc.id}/layout`);
     if (state.viewerKey !== key) return;
     const sizes = layout.pages.flatMap(([w, h, n]) => Array.from({ length: n }, () => [w, h]));
     const total = sizes.length;
@@ -951,7 +951,7 @@
       const wanted = reader.clientWidth * Math.min(window.devicePixelRatio || 1, 3) * 1.25;
       return Math.max(800, Math.min(2000, Math.ceil(wanted / 200) * 200));
     };
-    const pictureUrl = (n) => `/api/documents/${doc.id}/pages/${n}.jpg?w=${pictureWidth()}&v=${doc.version}${q ? `&q=${enc(q)}` : ''}`;
+    const pictureUrl = (n) => `api/documents/${doc.id}/pages/${n}.jpg?w=${pictureWidth()}&v=${doc.version}${q ? `&q=${enc(q)}` : ''}`;
 
     function measure() {
       width = reader.clientWidth;
@@ -1188,7 +1188,7 @@
       entry.asked = true;
       const mine = run;
       try {
-        const res = await api(`/api/documents/${doc.id}/pages/${entry.page}/find?q=${enc(q)}`, { signal: abort && abort.signal });
+        const res = await api(`api/documents/${doc.id}/pages/${entry.page}/find?q=${enc(q)}`, { signal: abort && abort.signal });
         if (!alive || mine !== run) return;
         entry.rects = res.rects || [];
         if (!res.unavailable) entry.count = entry.rects.length; // the stored text said roughly; now it's exact
@@ -1238,7 +1238,7 @@
       const slow = setTimeout(() => { if (mine === run) count.textContent = '…'; }, 250);
       let res;
       try {
-        res = await api(`/api/documents/${doc.id}/find?q=${enc(q)}`, { signal: abort.signal });
+        res = await api(`api/documents/${doc.id}/find?q=${enc(q)}`, { signal: abort.signal });
       } catch {
         if (alive && mine === run) { q = ''; count.textContent = 'Error'; }
         return;
@@ -1323,7 +1323,7 @@
     state.stepIn = null;
 
     let doc = null;
-    try { doc = await api(`/api/documents/${id}`); } catch { /* handled below */ }
+    try { doc = await api(`api/documents/${id}`); } catch { /* handled below */ }
     if (state.viewerKey !== key) return;
 
     const body = $('#viewerBody');
@@ -1332,8 +1332,8 @@
       $('#viewerPath').textContent = '';
       body.replaceChildren(el('div', { class: 'viewer-msg' }, 'This document is no longer in the index. Close this and rescan to refresh the list.'));
     } else {
-      const original = `/api/documents/${doc.id}/file`;
-      const pdf = doc.kind === 'pdf' ? original : `/api/documents/${doc.id}/pdf`; // what a PDF viewer can open
+      const original = `api/documents/${doc.id}/file`;
+      const pdf = doc.kind === 'pdf' ? original : `api/documents/${doc.id}/pdf`; // what a PDF viewer can open
       if (doc.status !== 'error' && viewed.add(doc.id)) state.viewedChanged = true;
       $('#viewerName').textContent = doc.title;
       state.viewerDoc = doc;
@@ -1445,7 +1445,7 @@
       submit.disabled = true;
       message.textContent = '';
       try {
-        const reply = await post('/api/auth/login', { username: username.value, password: password.value }, { quiet: true });
+        const reply = await post('api/auth/login', { username: username.value, password: password.value }, { quiet: true });
         if (reply.needs_code) askCode(screen, reply.challenge); else finishSignIn();
       } catch (err) {
         message.textContent = why(err);
@@ -1487,7 +1487,7 @@
       submit.disabled = true;
       message.textContent = '';
       try {
-        await post('/api/auth/code', { challenge, code: input.value }, { quiet: true });
+        await post('api/auth/code', { challenge, code: input.value }, { quiet: true });
         finishSignIn();
       } catch (err) {
         if (err.status === 401 && /timed out/i.test(err.detail || '')) { askPassword(screen, err.detail); return; }
@@ -1505,7 +1505,7 @@
   }
 
   async function signOut() {
-    try { await post('/api/auth/logout', undefined, { quiet: true }); } catch { /* the cookie is cleared by the next sign-in anyway */ }
+    try { await post('api/auth/logout', undefined, { quiet: true }); } catch { /* the cookie is cleared by the next sign-in anyway */ }
     try { sessionStorage.removeItem(NAV_KEY); } catch { /* private mode */ }
     history.replaceState(null, '', location.pathname);
     location.reload();
@@ -1597,7 +1597,7 @@
       fields: [{ name: 'password', label: 'Password', type: 'password', autocomplete: 'current-password' }],
       submitText: 'Continue',
       run: async ({ password }, form) => {
-        const start = await post('/api/auth/two-step/start', { password });
+        const start = await post('api/auth/two-step/start', { password });
         const code = el('input', { class: 'input code', name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '8', required: true });
         const message = el('p', { class: 'form-note', role: 'alert' });
         const go = el('button', { class: 'btn btn-primary', type: 'submit' }, 'Turn on');
@@ -1615,7 +1615,7 @@
           go.disabled = true;
           message.textContent = '';
           try {
-            const done = await post('/api/auth/two-step/enable', { code: code.value });
+            const done = await post('api/auth/two-step/enable', { code: code.value });
             next.remove();
             showCodes(host, done.recovery_codes);
           } catch (err) {
@@ -1647,7 +1647,7 @@
       submitText: 'Change password',
       run: async (v) => {
         if (v.new !== v.again) throw Object.assign(new Error('mismatch'), { detail: 'The two new passwords don’t match.' });
-        await post('/api/auth/password', { current: v.current, new: v.new });
+        await post('api/auth/password', { current: v.current, new: v.new });
         toast('Password changed');
         redoSettings();
       },
@@ -1663,7 +1663,7 @@
           { name: 'code', label: 'Code from your app, or a recovery code', autocomplete: 'one-time-code', max: 16 },
         ],
         submitText: 'Turn off',
-        run: async (v) => { await post('/api/auth/two-step/disable', v); toast('Two-step sign-in is off'); redoSettings(); },
+        run: async (v) => { await post('api/auth/two-step/disable', v); toast('Two-step sign-in is off'); redoSettings(); },
       }));
       rows.push(offRow);
 
@@ -1676,7 +1676,7 @@
           { name: 'code', label: 'Code from your app, or a recovery code', autocomplete: 'one-time-code', max: 16 },
         ],
         submitText: 'Get new codes',
-        run: async (v) => { const r = await post('/api/auth/two-step/codes', v); showCodes(codesRow, r.recovery_codes); },
+        run: async (v) => { const r = await post('api/auth/two-step/codes', v); showCodes(codesRow, r.recovery_codes); },
       }));
       rows.push(codesRow);
     } else {
@@ -1689,7 +1689,7 @@
     if (me.devices > 1) {
       rows.push(row(`Signed in on ${me.devices} devices`, 'Sign out everywhere except here, for a lost phone or a shared computer.',
         el('button', { class: 'btn', type: 'button', onclick: async () => {
-          try { const r = await post('/api/auth/logout-others'); toast(`Signed out ${plural(r.signed_out, 'device')}`); redoSettings(); } catch (err) { toast(why(err)); }
+          try { const r = await post('api/auth/logout-others'); toast(`Signed out ${plural(r.signed_out, 'device')}`); redoSettings(); } catch (err) { toast(why(err)); }
         } }, 'Sign out others')));
     }
     rows.push(row('Clear recently viewed', 'Forget the documents you opened, on every device you sign in on. Nothing is deleted.', clearViewed()));
@@ -1697,7 +1697,7 @@
   }
 
   async function usersPanel(me) {
-    const { users } = await api('/api/users');
+    const { users } = await api('api/users');
     const rows = users.map((u) => {
       const isMe = u.id === me.id;
       const tags = [u.admin && 'Admin', u.two_step && 'Two-step', u.disabled && 'Disabled'].filter(Boolean);
@@ -1712,18 +1712,18 @@
           intro: `Set a new password for ${u.username}. It signs them out everywhere.`,
           fields: [{ name: 'password', label: 'New password', type: 'password', autocomplete: 'new-password', max: 256 }],
           submitText: 'Set password',
-          run: async (v) => { await post(`/api/users/${u.id}/password`, v); toast('Password set'); redoSettings(); },
+          run: async (v) => { await post(`api/users/${u.id}/password`, v); toast('Password set'); redoSettings(); },
         }));
         const buttons = [
           reset,
-          u.two_step ? sureButton('Turn off two-step', 'Sure?', act(() => post(`/api/users/${u.id}/reset-two-step`))) : null,
+          u.two_step ? sureButton('Turn off two-step', 'Sure?', act(() => post(`api/users/${u.id}/reset-two-step`))) : null,
           el('button', { class: 'btn btn-small', type: 'button', onclick: async () => {
-            try { await api(`/api/users/${u.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin: !u.admin }) }); redoSettings(); } catch (err) { toast(why(err)); }
+            try { await api(`api/users/${u.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin: !u.admin }) }); redoSettings(); } catch (err) { toast(why(err)); }
           } }, u.admin ? 'Remove admin' : 'Make admin'),
           el('button', { class: 'btn btn-small', type: 'button', onclick: async () => {
-            try { await api(`/api/users/${u.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ disabled: !u.disabled }) }); redoSettings(); } catch (err) { toast(why(err)); }
+            try { await api(`api/users/${u.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ disabled: !u.disabled }) }); redoSettings(); } catch (err) { toast(why(err)); }
           } }, u.disabled ? 'Allow' : 'Block'),
-          sureButton('Remove', 'Remove them?', act(() => api(`/api/users/${u.id}`, { method: 'DELETE' }))),
+          sureButton('Remove', 'Remove them?', act(() => api(`api/users/${u.id}`, { method: 'DELETE' }))),
         ].filter(Boolean);
         holder.append(el('div', { class: 'row-actions' }, buttons));
       }
@@ -1738,7 +1738,7 @@
         { name: 'admin', label: 'Can manage the other people', type: 'checkbox' },
       ],
       submitText: 'Add person',
-      run: async (v) => { await post('/api/users', v); toast(`Added ${v.username}`); redoSettings(); },
+      run: async (v) => { await post('api/users', v); toast(`Added ${v.username}`); redoSettings(); },
     }));
     return panel('People', ...rows, addRow);
   }
@@ -1756,7 +1756,7 @@
 
   async function boot() {
     let who = null;
-    try { who = await (await fetch('/api/auth/state')).json(); } catch { /* the server is down: the page says so */ }
+    try { who = await (await fetch('api/auth/state')).json(); } catch { /* the server is down: the page says so */ }
     state.auth = who;
     if (who && who.auth && !who.user) { showSignIn(); return; }
     viewed.synced = !!(who && who.auth);
