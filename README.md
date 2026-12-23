@@ -130,103 +130,10 @@ The published image includes English, German, French, Spanish, Italian, Portugue
 
 Each extra language makes OCR a little slower, so list only the ones your documents need. Lexicon logs a warning at startup for any requested language that isn't installed. For a language that isn't in the list, see [Build it yourself](#build-it-yourself).
 
-## Signing in and going online
+### Security
 
-Out of the box nobody has to sign in, which suits a home network. To ask for a sign-in, and before you put Lexicon on the internet, do the following.
-
-### Turn on sign-in
-
-Add these to `environment` in your compose file and restart:
-
-```yaml
-      - LEXICON_USER=me
-      - LEXICON_PASSWORD=a-long-password-only-you-know
-```
-
-That makes the first account, an admin. After the first start you can take the password back out of the compose file: the account lives in `/config`, and changing the line later doesn't change the account. From then on:
-
-- **Settings → Account** is where each person changes their password, turns on two-step sign-in, signs out other devices and clears their Recently viewed.
-- **Settings → People** (admins) adds, blocks and removes people, resets a password, and turns off someone's two-step sign-in after a lost phone. Everyone who signs in can read the whole library; there are no per-person folders.
-- **Recently viewed** is kept on the server for each person, so it follows them from phone to laptop. (If a browser already had a list of its own, it's handed over the first time that person signs in on it.)
-
-Sessions last 30 days and slide forward while you use them. Five wrong guesses in a row lock that username for a minute, then two, then four, up to a quarter of an hour; a restart clears the lockouts.
-
-### Two-step sign-in
-
-In **Settings → Account → Two-step sign-in → Set up**, scan the QR code with an authenticator app (Aegis, 1Password, Google Authenticator, Authy and so on), type the code it shows, and save the recovery codes. After that, signing in asks for the password and then a code. Each recovery code works once, for when the phone is gone. Worth doing for anything reachable from the internet.
-
-### Locked out?
-
-From the machine running Docker:
-
-```sh
-docker exec -it lexicon python -m app.users list
-docker exec -it lexicon python -m app.users password me          # asks for a new password
-docker exec -it lexicon python -m app.users reset-two-step me    # lost phone and recovery codes
-docker exec -it lexicon python -m app.users add alex --admin
-docker exec -it lexicon python -m app.users remove alex
-```
-
-To go back to no sign-in at all, remove every account (the last admin needs `--force`) and take `LEXICON_USER` and `LEXICON_PASSWORD` out of the compose file, or the first account is made again at the next start:
-
-```sh
-docker exec -it lexicon python -m app.users remove me --force
-```
-
-### Reaching Lexicon from outside your home
-
-Lexicon speaks plain HTTP, so put something in front of it that adds HTTPS: a reverse proxy (Caddy, Nginx Proxy Manager, Traefik) or a tunnel (Cloudflare Tunnel, Tailscale Funnel). **Don't forward port 1776 from your router, and don't publish it on the internet.** Then:
-
-1. **Let only the proxy reach Lexicon.** Easiest is to leave out the `ports:` entry and put both containers on the same Docker network, as below.
-2. **Tell Lexicon about the proxy** with `LEXICON_TRUSTED_PROXIES`. Without it Lexicon sees every visitor as the proxy, so the lockout can't tell them apart, and it doesn't know the page came over https. Use `*` when nothing but the proxy can reach Lexicon, otherwise the proxy's address or network (for example `172.18.0.0/16`).
-3. **Set `LEXICON_COOKIE_SECURE=true`** once it's only reached over https, so the sign-in cookie never travels in the clear. (Leave it on `auto` if you also open Lexicon over plain `http://` on your home network.)
-4. Use a long password and turn on two-step sign-in.
-
-A complete example with Caddy, which gets and renews the HTTPS certificate for you (point your domain at the machine first, and forward ports 80 and 443 to it):
-
-```yaml
-services:
-  lexicon:
-    image: ghcr.io/thornygravy/lexicon:latest
-    environment:
-      - PUID=1000
-      - PGID=1000
-      - LEXICON_USER=me
-      - LEXICON_PASSWORD=a-long-password-only-you-know
-      - LEXICON_TRUSTED_PROXIES=*      # fine: only Caddy can reach this container
-      - LEXICON_COOKIE_SECURE=true
-    volumes:
-      - /appdata/lexicon/config:/config
-      - /path/to/manuals:/manuals:ro
-    restart: unless-stopped            # note: no ports section
-
-  caddy:
-    image: caddy:2
-    ports:
-      - 80:80
-      - 443:443
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-    restart: unless-stopped
-
-volumes:
-  caddy-data:
-```
-
-and the `Caddyfile` next to it:
-
-```
-manuals.example.com {
-    reverse_proxy lexicon:1776
-}
-```
-
-**Nginx Proxy Manager:** add a proxy host for your domain that forwards to scheme `http`, host `lexicon` (or the machine's address), port `1776`, and on the SSL tab request a certificate and turn on Force SSL. It passes the headers Lexicon needs. **Cloudflare Tunnel:** point the public hostname at `http://lexicon:1776` from a `cloudflared` container on the same network. Cloudflare adds the headers itself, and Lexicon marks everything signed-in as private so it isn't kept in a shared cache.
-
-### What this does and doesn't cover
-
-Only signed-in people can read anything: the library, thumbnails, search and the files themselves. Passwords are stored as salted scrypt hashes and sessions as hashes of a random token, pages that change things only accept requests from Lexicon's own page, and responses carry the usual protections (a content security policy on the page, `X-Frame-Options`, HSTS over https). It doesn't replace keeping Lexicon up to date (`docker compose pull && docker compose up -d`), and it isn't a reason to expose anything else on the same machine. If you already run an identity provider like Authelia or Authentik in front of your apps, you can keep using it and leave Lexicon's sign-in off.
+Lexicon speaks plain HTTP, so if you're going to use this app externally, please consider enabling 2fa (which is supported) and put something in front of it like a reverse proxy: (Caddy, Nginx Proxy Manager, Traefik) or a tunnel: (Cloudflare Tunnel, Tailscale Funnel). **Don't forward port 1776 from your router, and don't publish it on the internet.**
+<br> 
 
 ## Build it yourself
 
