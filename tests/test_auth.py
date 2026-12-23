@@ -119,7 +119,7 @@ def test_the_settings_make_the_first_admin_once(tmp_path, lib):
 
 def test_strangers_get_the_sign_in_screen_and_nothing_else(app):
     with TestClient(app) as c:
-        for path in ("/", "/healthz", "/static/app.js", "/static/style.css", "/api/auth/state"):
+        for path in ("/", "/healthz", "/static/app.js", "/static/style.css", "/static/manifest.webmanifest", "/api/auth/state"):
             assert c.get(path).status_code == 200, path
         for path in ("/api/status", "/api/browse", "/api/search?q=alpha", "/api/documents/1", "/api/documents/1/pdf",
                      "/api/documents/1/thumb", "/api/me/viewed", "/api/users", "/api/folders"):

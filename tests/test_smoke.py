@@ -100,6 +100,22 @@ def titles(documents: list[dict]) -> list[str]:
     return [d["title"] for d in documents]
 
 
+def test_can_be_added_to_the_home_screen_as_an_app(client):
+    page = client.get("/").text
+    assert 'rel="manifest" href="/static/manifest.webmanifest"' in page
+    assert 'name="apple-mobile-web-app-capable" content="yes"' in page
+    r = client.get("/static/manifest.webmanifest")
+    assert r.status_code == 200 and "json" in r.headers["content-type"]
+    manifest = r.json()
+    assert manifest["display"] == "standalone" and manifest["start_url"] == "/" and manifest["name"] == "Lexicon"
+    sizes = set()
+    for icon in manifest["icons"]:
+        got = client.get(icon["src"])
+        assert got.status_code == 200 and got.headers["content-type"] == "image/png", icon["src"]
+        sizes.add(icon["sizes"])
+    assert {"192x192", "512x512"} <= sizes
+
+
 def test_scan_ignores_hidden_and_non_pdfs(client):
     status = client.get("/api/status").json()
     assert status["documents"] == 7  # 8 pdf files minus the one in .hidden
