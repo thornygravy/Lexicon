@@ -91,7 +91,7 @@ Your scanning of `/manuals` starts right away. Documents appear as soon as they'
   </picture>
 </p>
 
-## How it works
+## Usage
 
 - **Your files are never modified.** The library is only read, so you can mount it with `:ro`. OCR text, the search index, thumbnails, the word positions Find uses on scanned pages and the PDF copies described next all live in `/config`.
 - **Word files, pictures and text files are turned into a PDF copy for viewing.** Each is converted once and kept in `/config/converted`, then rebuilt automatically if the original changes and removed if the original goes away. Search, OCR, thumbnails and the page reader all work from that copy.
