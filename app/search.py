@@ -104,7 +104,7 @@ def search_documents(
         else:
             hit["matches"] += 1
 
-    words = [text.lower() for text, _ in _terms(query)]
+    words = [word for text, _ in _terms(query) for word in text.lower().split()]
     name_ids: list[int] = []
     if words:
         cond = " AND ".join(["d.path LIKE ? ESCAPE '\\'"] * len(words))

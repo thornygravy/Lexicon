@@ -264,6 +264,12 @@
   // PDF, DOCX, PNG...: a small label for what kind of file it is. Settings can hide it.
   const typeTag = (doc) => el('span', { class: 'tag' }, doc.filename.split('.').pop().toUpperCase());
 
+  // The name shown for a document. A file saved as air-compressor-manual.pdf reads as "Air Compressor Manual", with the
+  // real file name kept in view underneath, unless Settings turned that off.
+  const tidyOn = () => store.get('lexicon.tidy', 'yes') !== 'no';
+  const nameOf = (doc) => (tidyOn() && doc.tidy) || doc.title;
+  const fileLine = (doc, className) => (tidyOn() && doc.tidy ? el('div', { class: className }, doc.filename) : null);
+
   function docCard(doc) {
     let note = null;
     if (doc.status === 'error') note = el('div', { class: 'note is-warn', title: doc.error || '' }, doc.error || 'This file can’t be read.');
@@ -271,7 +277,8 @@
     else if (doc.status === 'queued' || doc.status === 'indexing') note = el('div', { class: 'note' }, 'Waiting to be indexed');
     return el('a', { class: 'card', href: hashes.doc(doc.id), title: doc.path },
       el('div', { class: 'cover' }, thumb(doc)),
-      el('div', { class: 'card-title' }, doc.title),
+      el('div', { class: 'card-title' }, nameOf(doc)),
+      fileLine(doc, 'card-file'),
       doc.status === 'error' ? null : el('div', { class: 'card-meta' }, el('span', null, plural(doc.pages, 'page')), el('span', null, fmtSize(doc.size)), typeTag(doc)),
       note);
   }
@@ -480,6 +487,8 @@
         row('File type', 'Label each document PDF, DOCX, PNG and so on.',
           toggle('Show file type', store.get('lexicon.filetype', 'yes') !== 'no',
             (on) => remember('filetype', on ? 'yes' : 'no'))),
+        row('Tidy up file names', 'Show air-compressor-manual.pdf as Air Compressor Manual. The real file name stays visible underneath.',
+          toggle('Tidy up file names', tidyOn(), (on) => remember('tidy', on ? 'yes' : 'no'))),
         row('Recently viewed', viewed.synced
           ? 'Remember the documents you open and show them at the top of the index. Your list follows you to every device you sign in on, and this switch is for this device.'
           : 'Remember the documents you open and show them at the top of the index.',
@@ -512,7 +521,7 @@
             class: 'btn',
             type: 'button',
             onclick: () => {
-              ['theme', 'density', 'details', 'filetype', 'expandResults', 'viewer', 'history', 'sort', 'order'].forEach((k) => store.remove(`lexicon.${k}`));
+              ['theme', 'density', 'details', 'filetype', 'tidy', 'expandResults', 'viewer', 'history', 'sort', 'order'].forEach((k) => store.remove(`lexicon.${k}`));
               state.sort = 'name';
               state.order = 'asc';
               applyPrefs();
@@ -583,7 +592,7 @@
       typeTag(doc),
       el('span', { class: 'hits' }, hasText ? (pagesHit === 1 ? '1 page matches' : `${pagesHit.toLocaleString()} pages match`) : 'File name matches'));
 
-    const main = el('div', { class: 'result-main' }, el('a', { class: 'result-title', href }, doc.title), meta);
+    const main = el('div', { class: 'result-main' }, el('a', { class: 'result-title', href }, nameOf(doc)), fileLine(doc, 'result-file'), meta);
     const row = el('article', { class: 'result' },
       el('a', { class: 'cover', href, tabindex: '-1', 'aria-hidden': 'true' }, thumb(doc)),
       main);
@@ -819,7 +828,8 @@
     const nav = state.nav;
     const at = nav ? nav.items.findIndex((it) => it.id === doc.id) : -1;
     const place = at >= 0 && nav.items.length > 1 ? `, ${at + 1} of ${nav.items.length}` : '';
-    $('#viewerPath').textContent = `${doc.folder || 'Index'}, ${plural(doc.pages, 'page')}${place}`;
+    const file = tidyOn() && doc.tidy ? `${doc.filename}, ` : ''; // the real name, when the title above is the tidied one
+    $('#viewerPath').textContent = `${file}${doc.folder || 'Index'}, ${plural(doc.pages, 'page')}${place}`;
   }
 
   async function ensureNeighbours(doc, key) {
@@ -1335,7 +1345,7 @@
       const original = `api/documents/${doc.id}/file`;
       const pdf = doc.kind === 'pdf' ? original : `api/documents/${doc.id}/pdf`; // what a PDF viewer can open
       if (doc.status !== 'error' && viewed.add(doc.id)) state.viewedChanged = true;
-      $('#viewerName').textContent = doc.title;
+      $('#viewerName').textContent = nameOf(doc);
       state.viewerDoc = doc;
       renderViewerSub();
       ensureNeighbours(doc, key);
@@ -1353,7 +1363,7 @@
         }
       } else {
         const hash = `#page=${page}${q ? `&search=${enc(q)}` : ''}`;
-        body.replaceChildren(el('iframe', { src: pdf + hash, title: doc.title }));
+        body.replaceChildren(el('iframe', { src: pdf + hash, title: nameOf(doc) }));
       }
     }
     // Keyboard users land on Close. On a touch screen it would only show a focus ring nobody asked for.

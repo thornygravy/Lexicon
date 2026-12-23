@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, accounts_api, find, formats, pages
+from . import __version__, accounts_api, find, formats, pages, titles
 from .auth import Auth
 from .config import Settings, load_settings
 from .db import Database
@@ -64,11 +64,14 @@ def content_security_policy(page: str) -> str:
 
 def doc_json(row) -> dict:
     indexed = row["indexed_at"]
+    stem = Path(row["filename"]).stem
+    tidy = titles.tidy_title(stem)
     return {
         "id": row["id"],
         "kind": formats.kind_of(row["filename"]) or "pdf",
         "version": f"{indexed or 0}.{formats.CONVERTER_VERSION}",  # changes whenever the pictures of its pages would
-        "title": Path(row["filename"]).stem,
+        "title": stem,
+        "tidy": tidy if tidy != stem else None,  # the same name read as words, when it was written with dashes or underscores
         "filename": row["filename"],
         "path": row["path"],
         "folder": row["folder"],
