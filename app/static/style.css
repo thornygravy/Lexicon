@@ -128,7 +128,7 @@ mark {
   mask-size: contain;
 }
 .brand-mark {
-  width: 24px;
+  width: 26.7px; /* the mark's own shape, 228 x 256, at 30px high */
   height: 30px;
   -webkit-mask-image: url(logo-mark.png);
   mask-image: url(logo-mark.png);
@@ -749,7 +749,7 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
   .topbar { flex-wrap: wrap; padding: 8px 12px; gap: 8px 10px; }
   .brand { width: auto; gap: 9px; }
   .menu-btn { margin-right: 10px; } /* breathing room before the search box */
-  .brand-mark { width: 21px; height: 26px; }
+  .brand-mark { width: 23.2px; height: 26px; }
   .brand-word { display: none; } /* just the mark on a phone; the name is still the link's label */
   .search { flex: 1 1 150px; min-width: 150px; max-width: none; }
   .search input { font-size: 16px; } /* under 16px, iPhones zoom the page in when the box is tapped */
@@ -818,7 +818,7 @@ h2 { margin: 40px 0 16px; font-size: 15px; font-weight: 600; }
 }
 .signin-card { width: min(380px, 100%); }
 .signin-brand { display: flex; flex-direction: column; align-items: center; gap: 31px; margin-bottom: 54px; color: var(--text); }
-.signin-brand .brand-mark { width: 70px; height: 88px; }
+.signin-brand .brand-mark { width: 78.4px; height: 88px; }
 .signin-brand .brand-word { display: block; width: min(250px, 100%); height: auto; aspect-ratio: 554 / 72; } /* shown on phones too, unlike the top bar */
 .signin-form { display: grid; gap: 16px; }
 .signin-form h1 { font-size: 26px; }
