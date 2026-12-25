@@ -66,10 +66,10 @@ services:
     environment:
       - PUID=1000
       - PGID=1000
-      # - LEXICON_TRUSTED_PROXIES=127.0.0.1    # generally for external use
-      # - LEXICON_COOKIE_SECURE=true           # generally for external use
-      # - LEXICON_USER=user                    # generally for external use
-      # - LEXICON_PASSWORD=changeme            # generally for external use
+      # - LEXICON_TRUSTED_PROXIES=127.0.0.1
+      # - LEXICON_COOKIE_SECURE=true
+      # - LEXICON_USER=user
+      # - LEXICON_PASSWORD=changeme
       - LEXICON_OCR_LANGS=eng
       - LEXICON_SCAN_INTERVAL=300 
       - LEXICON_OCR_WORKERS=2
