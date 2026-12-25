@@ -173,12 +173,12 @@ The API is documented at `/docs` while the app is running.
 - Search is word-based with English stemming. It won't find a word that OCR misread.
 - Encrypted PDFs are listed but can't be indexed.
 
+## Coming Soon
+
+More formats (OpenDocument, RTF, more image types), a sorted, category-style view on top of your folders, multiple libraries, per-person folder access, sign-in through an outside identity provider, OPDS, a REST token for scripts, and a file watcher for local disks.
+
 ## License
 
 Lexicon is free software under the [GNU Affero General Public License v3.0](LICENSE). You can use, change and share it, and sell it too, as long as anyone you give it to, or anyone who uses your modified version over a network, can get the source under the same license. If you only run it for yourself, nothing changes for you.
 
 It builds on [PyMuPDF](https://pymupdf.readthedocs.io/), which is also AGPL-3.0, reads Word files with [mammoth](https://github.com/mwilliamson/python-mammoth) (BSD 2-Clause), and uses [Tesseract](https://github.com/tesseract-ocr/tesseract) (Apache 2.0) for OCR.
-
-## Ideas for later
-
-More formats (OpenDocument, RTF, more image types), a sorted, category-style view on top of your folders, multiple libraries, per-person folder access, sign-in through an outside identity provider, OPDS, a REST token for scripts, and a file watcher for local disks.
